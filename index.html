@@ -1,0 +1,2312 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Petualangan Dunia Fisika - Hutan, Kota & Pantai</title>
+    
+    <!-- 1. LIBRARY EXTERNAL -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/cannon.js/0.6.2/cannon.min.js"></script>
+
+    <!-- Import Map for Modern Three.js Loading -->
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.module.js",
+                "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.128.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <!-- 2. STYLING -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'pastel-blue': '#B3E0FF', 
+                        'menu-pink': '#EC4899', 
+                        'text-harmony': '#4B5563', 
+                    },
+                    fontFamily: {
+                        sans: ['"Comic Sans MS"', 'Comic Sans', 'Inter', 'sans-serif'],
+                    },
+                },
+            }
+        }
+    </script>
+    <style>
+        body, html { 
+            margin: 0; padding: 0; overflow: hidden; background-color: #2c2c2c; 
+            user-select: none; touch-action: none; -webkit-user-select: none;
+        }
+        .game-background {
+            background-image: url('https://i.imgur.com/q8KAg5V.jpeg'); 
+            background-size: cover; background-position: center; background-repeat: no-repeat;
+            position: relative; z-index: 10; 
+        }
+        .overlay {
+            content: ''; position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0, 0, 0, 0.2); z-index: 1;
+        }
+        #game-canvas-container {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 5;
+            pointer-events: auto; 
+        }
+        
+        /* UI Elements */
+        .menu-button {
+            background-color: #EC4899; color: rgba(255, 255, 255, 0.95);
+            transition: all 0.2s ease-in-out; box-shadow: 0 4px 6px rgba(0, 0, 0, 0.2); 
+            font-weight: 800; border: 3px solid rgba(255, 255, 255, 0.95); cursor: pointer;
+        }
+        .menu-button:hover {
+            background-color: #F472B6; transform: translateY(-2px);
+        }
+        .menu-button:active { background-color: #DB2777; transform: translateY(0); }
+        .start-button { animation: subtlePulse 2s infinite ease-in-out; }
+        @keyframes subtlePulse {
+            0%, 100% { transform: scale(1); box-shadow: 0 4px 6px rgba(0,0,0,0.2); }
+            50% { transform: scale(1.03); box-shadow: 0 8px 12px rgba(255,255,255,0.5); }
+        }
+
+        #game-message {
+            position: fixed; top: 80px; left: 50%; transform: translateX(-50%);
+            padding: 0.75rem 1.5rem; background: rgba(0, 0, 0, 0.8); color: #FFD700;
+            border-radius: 12px; border: 2px solid #FFD700;
+            z-index: 100; display: none; backdrop-filter: blur(4px);
+            font-weight: bold; text-align: center;
+        }
+        
+        .name-tag {
+            position: absolute; background-color: rgba(0, 0, 0, 0.5); color: white;
+            padding: 4px 8px; border-radius: 8px; font-size: 12px; font-weight: bold;
+            pointer-events: none; display: none; text-align: center; white-space: nowrap;
+            text-shadow: 1px 1px 2px black; z-index: 40;
+        }
+        
+        /* Modals (Quiz, Study, Map, Report, HowTo) */
+        #quiz-modal, #study-modal, #map-modal, #report-modal, #howto-modal {
+            display: none; position: fixed; inset: 0; z-index: 220;
+            background: rgba(0,0,0,0.85); justify-content: center; align-items: center;
+        }
+        
+        /* Modal Box Styles */
+        .quiz-box {
+            background: white; padding: 20px; border-radius: 15px; max-width: 500px; width: 90%;
+            border: 4px solid #EC4899; box-shadow: 0 0 20px rgba(236, 72, 153, 0.5);
+            text-align: center;
+        }
+        .study-box {
+            background: #fffbeb; padding: 25px; border-radius: 15px; max-width: 600px; width: 95%;
+            border: 4px solid #f59e0b; box-shadow: 0 0 30px rgba(245, 158, 11, 0.6);
+            text-align: center; max-height: 80vh; display: flex; flex-direction: column;
+        }
+        .map-box, .report-box, .howto-box {
+            background: #1f2937; padding: 15px; border-radius: 15px;
+            border: 4px solid #3B82F6; box-shadow: 0 0 25px rgba(59, 130, 246, 0.6);
+            display: flex; flex-direction: column; align-items: center;
+            max-height: 90vh;
+            overflow-y: auto; /* Agar bisa discroll jika layar sangat pendek */
+        }
+        .report-box { background: #fff; border-color: #10B981; width: 90%; max-width: 600px; }
+        .howto-box { background: #fff; border-color: #8B5CF6; width: 90%; max-width: 500px; text-align: left; }
+
+        /* Specific Content Styles */
+        #study-content {
+            text-align: left; white-space: pre-wrap; overflow-y: auto; 
+            flex-grow: 1; margin-bottom: 20px; padding: 10px; 
+            background: rgba(255,255,255,0.5); border-radius: 8px;
+            font-size: 14px; line-height: 1.6; color: #1f2937;
+        }
+        #full-map-canvas {
+            background: #111; border-radius: 8px; border: 1px solid #444;
+            margin-bottom: 10px; cursor: crosshair;
+        }
+        
+        .quiz-option {
+            display: block; width: 100%; padding: 10px; margin: 5px 0;
+            background: #f0f9ff; border: 2px solid #B3E0FF; border-radius: 8px;
+            cursor: pointer; font-weight: 600; text-align: left;
+        }
+        .quiz-option:hover { background: #e0f2fe; border-color: #3B82F6; }
+
+        /* Report Table Styling */
+        #report-content {
+            width: 100%; overflow-y: auto; margin-bottom: 15px; flex-grow: 1;
+        }
+        .report-table {
+            width: 100%; border-collapse: collapse; font-size: 12px;
+        }
+        .report-table th {
+            background: #10B981; color: white; padding: 8px; text-align: left; position: sticky; top: 0;
+        }
+        .report-table td {
+            padding: 8px; border-bottom: 1px solid #eee; color: #333;
+        }
+        .report-table tr:nth-child(even) { background-color: #f9fafb; }
+        .badge-correct { color: #059669; font-weight: bold; background: #D1FAE5; padding: 2px 6px; border-radius: 4px; }
+        .badge-wrong { color: #DC2626; font-weight: bold; background: #FEE2E2; padding: 2px 6px; border-radius: 4px; }
+
+        /* Top HUD */
+        #top-hud {
+            position: fixed; top: 16px; right: 16px; 
+            display: flex; flex-direction: column; gap: 10px; z-index: 90; 
+            pointer-events: none; align-items: flex-end;
+            width: auto; 
+        }
+
+        /* HUD Kiri Atas (Stats Pemain) */
+        #player-stats-hud {
+            position: fixed; top: 16px; left: 16px; z-index: 90;
+            display: none; flex-direction: column; gap: 5px; pointer-events: none;
+        }
+        .stat-panel {
+            background: rgba(0, 0, 0, 0.6); color: white; backdrop-filter: blur(4px);
+            border: 2px solid #EC4899; padding: 10px 15px;
+            border-radius: 12px; text-align: left; font-size: 14px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.2); font-weight: bold;
+            min-width: 120px;
+        }
+        .stat-label { color: #B3E0FF; font-size: 10px; text-transform: uppercase; }
+        .stat-value { font-size: 18px; color: #fff; }
+
+        .hud-panel {
+            background: rgba(0, 0, 0, 0.6); color: white; backdrop-filter: blur(4px);
+            border: 1px solid rgba(255, 255, 255, 0.2); padding: 8px 12px;
+            border-radius: 12px; text-align: center; font-size: 11px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.2); width: fit-content; white-space: nowrap;
+        }
+
+        /* Controls */
+        #action-buttons {
+            position: fixed; bottom: 40px; right: 30px;
+            display: flex; gap: 15px; align-items: flex-end;
+            z-index: 100; pointer-events: auto;
+        }
+        .game-btn {
+            width: 70px; height: 70px;
+            background-color: rgba(255, 255, 255, 0.2); border: 2px solid white;
+            border-radius: 50%; display: none; /* Hidden by default */
+            justify-content: center; align-items: center;
+            font-weight: bold; color: white; user-select: none; cursor: pointer;
+            transition: background-color 0.1s; backdrop-filter: blur(4px);
+            font-size: 12px; text-align: center;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+        }
+        .game-btn:active, .game-btn.active { background-color: rgba(236, 72, 153, 0.8); transform: scale(0.95); }
+        
+        #btn-open-map {
+            width: 50px; height: 50px;
+            background-color: rgba(59, 130, 246, 0.4); border-color: #3B82F6;
+        }
+        #btn-open-report {
+            width: 50px; height: 50px;
+            background-color: rgba(16, 185, 129, 0.4); border-color: #10B981;
+        }
+
+        #joystick-zone {
+            position: fixed; bottom: 40px; left: 40px; width: 120px; height: 120px;
+            background: rgba(255, 255, 255, 0.1); border: 2px solid rgba(255, 255, 255, 0.3);
+            border-radius: 50%; display: none; z-index: 100; pointer-events: auto;
+            backdrop-filter: blur(2px);
+        }
+        #joystick-knob {
+            position: absolute; top: 50%; left: 50%; width: 50px; height: 50px;
+            background: rgba(255, 255, 255, 0.8); border-radius: 50%;
+            transform: translate(-50%, -50%); pointer-events: none;
+            box-shadow: 0 0 10px rgba(0,0,0,0.2);
+        }
+
+        /* Chat Moved Down to avoid XP info */
+        #chat-toggle-btn {
+            position: fixed; top: 220px; left: 20px;
+            width: 45px; height: 45px; border-radius: 50%;
+            background: linear-gradient(135deg, #6366f1, #a855f7);
+            border: 2px solid rgba(255,255,255,0.5); box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+            color: white; display: none; justify-content: center; align-items: center;
+            z-index: 96; cursor: pointer; transition: transform 0.1s;
+        }
+        #chat-notification-dot {
+            position: absolute; top: 0; right: 0;
+            width: 14px; height: 14px; background-color: #ef4444; border: 2px solid white;
+            border-radius: 50%; display: none; z-index: 97;
+            animation: bounce 1s infinite;
+        }
+        @keyframes bounce {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-3px); }
+        }
+
+        #chat-container {
+            position: fixed; bottom: 80px; left: 50%; transform: translateX(-50%);
+            width: 300px; max-width: 80%; height: 150px;
+            background: rgba(0,0,0,0.6); backdrop-filter: blur(4px);
+            border-radius: 12px; border: 1px solid rgba(255,255,255,0.2);
+            display: none; flex-direction: column; z-index: 95;
+        }
+        #chat-history {
+            flex-grow: 1; overflow-y: auto; padding: 10px;
+            display: flex; flex-direction: column; gap: 4px;
+            font-size: 12px; text-shadow: 1px 1px 1px black;
+        }
+        #chat-input-area {
+            display: flex; padding: 8px; border-top: 1px solid rgba(255,255,255,0.1);
+            background: rgba(0,0,0,0.3); border-bottom-left-radius: 12px; border-bottom-right-radius: 12px;
+        }
+        #chat-input {
+            flex-grow: 1; background: rgba(255,255,255,0.1); border: none;
+            border-radius: 4px; padding: 4px 8px; color: white; font-size: 12px; outline: none;
+        }
+        #btn-send-chat {
+            background: #3B82F6; color: white; border: none; border-radius: 4px;
+            padding: 0 10px; margin-left: 6px; font-size: 12px; cursor: pointer; font-weight: bold;
+        }
+        
+        .chat-msg { color: white; word-wrap: break-word; }
+        .chat-msg .sender { font-weight: bold; color: #80CCFF; margin-right: 4px; }
+        .chat-msg.self .sender { color: #EC4899; }
+        
+        #connection-status {
+            position: fixed; bottom: 5px; left: 5px; 
+            font-size: 10px; color: rgba(255,255,255,0.5); 
+            z-index: 110; pointer-events: none;
+        }
+    </style>
+</head>
+<body class="font-sans h-screen overflow-hidden">
+
+    <div id="game-canvas-container"></div>
+    <div id="player-name-tag" class="name-tag">Nama Pemain</div>
+    <div id="connection-status">Connecting...</div>
+
+    <!-- Map Modal -->
+    <div id="map-modal">
+        <div class="map-box">
+            <h2 class="text-xl font-bold text-white mb-2">PETA WILAYAH</h2>
+            <div class="text-xs text-blue-300 mb-2">Titik Kuning: Golden Cube | Titik Merah: Kamu</div>
+            <canvas id="full-map-canvas" width="300" height="300"></canvas>
+            <button onclick="closeMap()" class="bg-red-500 text-white px-6 py-2 rounded-full font-bold hover:bg-red-600 transition">TUTUP PETA</button>
+        </div>
+    </div>
+
+    <!-- Report Modal -->
+    <div id="report-modal">
+        <div class="report-box">
+            <h2 class="text-xl font-bold text-gray-800 mb-2">RAPOR HASIL BELAJAR</h2>
+            <div class="text-xs text-gray-500 mb-4 w-full text-center">Riwayat jawaban kuis fisika kamu</div>
+            
+            <div id="report-content">
+                <table class="report-table">
+                    <thead>
+                        <tr>
+                            <th>Pertanyaan</th>
+                            <th>Jawabanmu</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="report-body">
+                        <!-- Data inserted via JS -->
+                    </tbody>
+                </table>
+            </div>
+            
+            <button onclick="closeReport()" class="bg-gray-500 text-white px-6 py-2 rounded-full font-bold hover:bg-gray-600 transition">TUTUP</button>
+        </div>
+    </div>
+
+    <!-- How To Play Modal -->
+    <div id="howto-modal">
+        <div class="howto-box">
+            <h2 class="text-2xl font-bold text-purple-600 mb-4 border-b-2 border-purple-200 pb-2 w-full text-center">CARA BERMAIN</h2>
+            <div class="overflow-y-auto max-h-[60vh] text-gray-700 text-sm space-y-3 px-2">
+                <p><strong>1. Tujuan:</strong><br>Jelajahi dunia 3D (Hutan, Kota, Pantai) dan kumpulkan <strong>Golden Cube</strong> (Kubus Emas) yang tersebar.</p>
+                <p><strong>2. Kuis Fisika:</strong><br>Setiap kali mengambil Golden Cube, kamu harus menjawab soal Fisika. Jawaban benar memberimu <strong>XP</strong>.</p>
+                <p><strong>3. Level & Bintang:</strong><br>Kumpulkan 100 XP untuk Naik Level! Setiap naik level, kamu mendapat 1 <strong>BINTANG (⭐)</strong> tambahan.</p>
+                <p><strong>4. Kontrol (PC):</strong><br>
+                   - <strong>W, A, S, D</strong>: Bergerak<br>
+                   - <strong>Spasi</strong>: Lompat<br>
+                   - <strong>Shift</strong>: Lari Cepat<br>
+                   - <strong>Mouse</strong>: Putar Kamera
+                </p>
+                <p><strong>5. Kontrol (HP):</strong><br>
+                   - Gunakan <strong>Joystick</strong> di kiri layar untuk bergerak.<br>
+                   - Tekan tombol <strong>LOMPAT</strong> dan <strong>LARI</strong> di kanan layar.
+                </p>
+            </div>
+            <button onclick="document.getElementById('howto-modal').style.display='none'" class="mt-4 bg-purple-500 text-white px-8 py-2 rounded-full font-bold hover:bg-purple-600 transition w-full">MENGERTI</button>
+        </div>
+    </div>
+
+    <!-- HUD: Online & Leaderboard -->
+    <div id="top-hud" style="display: none;">
+        <div class="hud-panel" id="online-counter-panel">
+            <span class="text-green-400">●</span> <span id="online-count">1</span>
+        </div>
+        <div class="hud-panel flex flex-col items-center">
+            <div class="font-bold text-menu-pink mb-1" style="font-size: 10px; text-transform: uppercase; letter-spacing: 1px;">Global Top 3</div>
+            <div id="leaderboard-list" class="w-full">
+               <div class="text-xs text-gray-400">Loading...</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- HUD: Player Stats (Kiri Atas) -->
+    <div id="player-stats-hud">
+        <div class="stat-panel">
+            <div class="stat-label">LEVEL</div>
+            <div id="hud-level" class="stat-value text-yellow-400">1</div>
+        </div>
+        <div class="stat-panel">
+            <div class="stat-label">XP</div>
+            <div id="hud-xp" class="stat-value">0</div>
+        </div>
+    </div>
+
+    <!-- Chat Toggle Button (Left Side) - Updated Position -->
+    <div id="chat-toggle-btn">
+        <div id="chat-notification-dot"></div>
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" /></svg>
+    </div>
+
+    <!-- Chat Container -->
+    <div id="chat-container">
+        <div id="chat-history">
+            <div class="chat-msg"><span class="sender">[System]:</span> <span class="content">Selamat datang! Cari Cube Emas untuk menjawab soal!</span></div>
+        </div>
+        <div id="chat-input-area">
+            <input type="text" id="chat-input" placeholder="Ketik pesan..." maxlength="100">
+            <button id="btn-send-chat">➤</button>
+        </div>
+    </div>
+
+    <!-- QUIZ MODAL -->
+    <div id="quiz-modal">
+        <div class="quiz-box">
+            <h2 class="text-2xl font-bold text-menu-pink mb-4">SOAL FISIKA</h2>
+            <div id="quiz-question" class="text-lg text-gray-800 mb-6">Pertanyaan...</div>
+            <div id="quiz-options" class="flex flex-col gap-2"></div>
+        </div>
+    </div>
+
+    <!-- STUDY MODAL -->
+    <div id="study-modal">
+        <div class="study-box">
+            <h2 class="text-2xl font-bold text-yellow-600 mb-2">BELAJAR DULU YUK!</h2>
+            <div class="text-xs text-gray-500 mb-4">Kamu salah 3x berturut-turut. Pelajari materi ini:</div>
+            <div id="study-content"></div>
+            <button onclick="closeStudyModal()" class="bg-yellow-500 text-white px-8 py-3 rounded-full font-bold hover:bg-yellow-600 transition shadow-lg">SAYA SUDAH PAHAM</button>
+        </div>
+    </div>
+
+    <div id="game-message"></div>
+
+    <!-- Mobile Controls -->
+    <!-- Removed 'flex' class so 'display: none' from CSS works initially -->
+    <div id="action-buttons">
+        <div id="btn-open-report" class="game-btn flex-col justify-center items-center">
+            <span style="font-size:20px;">📝</span>
+            <span style="font-size:10px;">RAPOR</span>
+        </div>
+        <div id="btn-open-map" class="game-btn flex-col justify-center items-center">
+            <span style="font-size:20px;">🗺️</span>
+            <span style="font-size:10px;">PETA</span>
+        </div>
+        <div id="jump-button" class="game-btn">LOMPAT</div>
+        <div id="run-button" class="game-btn">LARI</div>
+    </div>
+    <div id="joystick-zone"><div id="joystick-knob"></div></div>
+
+    <!-- Main Menu -->
+    <div id="main-menu-container" class="game-background h-full flex items-end justify-center p-4 pb-4">
+        <div id="menu-overlay" class="overlay"></div>
+        <div id="content-area" class="content-container flex flex-col max-w-lg w-full z-20 pointer-events-auto"></div>
+    </div>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        
+        // Ensure THREE is globally available if strictly needed by older libs or console debugging
+        window.THREE = THREE;
+
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, getDoc, addDoc, onSnapshot, collection, query, orderBy, limit, serverTimestamp, deleteDoc, getDocs, where } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // --- BANK SOAL FISIKA (DIPERBARUI DENGAN ID) ---
+        // Soal tidak akan berulang setelah dijawab benar karena kita melacak ID-nya.
+        const QUESTION_BANK = {
+            1: [ 
+                {id: 101, q:"Manakah di bawah ini yang merupakan Besaran Pokok?", o:["Gaya","Massa","Kecepatan","Volume"], a:1},
+                {id: 102, q:"Satuan SI untuk Jumlah Zat adalah...", o:["Kilogram","Ampere","Mol","Candela"], a:2},
+                {id: 103, q:"Besaran turunan yang memiliki satuan Newton adalah...", o:["Massa","Gaya","Tekanan","Energi"], a:1},
+                {id: 104, q:"Dimensi dari besaran Kecepatan adalah...", o:["[L][T]⁻¹","[L][T]⁻²","[M][L][T]⁻²","[L]²"], a:0},
+                {id: 105, q:"Pasangan besaran yang memiliki dimensi sama?", o:["Usaha & Energi","Gaya & Daya","Massa & Berat","Kecepatan & Percepatan"], a:0},
+                {id: 106, q:"Satuan SI untuk Intensitas Cahaya?", o:["Mol","Ampere","Kelvin","Candela"], a:3},
+                {id: 107, q:"Yang BUKAN merupakan besaran pokok?", o:["Berat","Panjang","Waktu","Suhu"], a:0},
+                {id: 108, q:"Satuan dari besaran turunan Massa Jenis?", o:["kg/m²","N/m³","kg/m³","kg m/s"], a:2},
+                {id: 109, q:"Dimensi dari Gaya (F = m.a) adalah...", o:["[M][L][T]⁻¹","[M][L][T]⁻²","[M][L]²[T]⁻²","[M][T]⁻²"], a:1},
+                {id: 110, q:"Alat ukur waktu yang paling presisi di laboratorium?", o:["Arloji","Stopwatch","Kalender","Jam Pasir"], a:1}
+            ],
+            2: [ 
+                {id: 201, q:"Alat ukur diameter kawat tipis yang paling tepat?", o:["Mistar","Meteran","Jangka Sorong","Mikrometer Sekrup"], a:3},
+                {id: 202, q:"Konversi: 72 km/jam = ... m/s?", o:["10 m/s","15 m/s","20 m/s","25 m/s"], a:2},
+                {id: 203, q:"Notasi ilmiah dari 0,00045 adalah...", o:["4,5 x 10⁻³","4,5 x 10⁻⁴","45 x 10⁻⁵","0,45 x 10⁻³"], a:1},
+                {id: 204, q:"Bulatkan 12,567 menjadi 2 desimal.", o:["12,56","12,50","12,57","12,60"], a:2},
+                {id: 205, q:"Jumlah angka penting pada 0,02050?", o:["3 AP","4 AP","5 AP","6 AP"], a:1},
+                {id: 206, q:"Alat untuk mengukur diameter dalam pipa?", o:["Mistar","Jangka Sorong","Neraca","Mikrometer"], a:1},
+                {id: 207, q:"Konversi: 2,5 m³ = ... Liter?", o:["2500 L","250 L","25 L","0,25 L"], a:0},
+                {id: 208, q:"Jumlah angka penting pada 10,05?", o:["2 AP","3 AP","4 AP","5 AP"], a:2},
+                {id: 209, q:"Hasil 12,5 + 1,2 menurut aturan angka penting?", o:["13,7","13,70","14","13"], a:0},
+                {id: 210, q:"Notasi ilmiah dari 5.600.000?", o:["5,6 x 10⁵","5,6 x 10⁶","56 x 10⁵","0,56 x 10⁷"], a:1}
+            ],
+            3: [ 
+                {id: 301, q:"Bagian jangka sorong untuk mengukur kedalaman?", o:["Rahang Tetap","Rahang Geser","Tangkai Ukur Kedalaman","Skala Nonius"], a:2},
+                {id: 302, q:"Ketelitian umum mikrometer sekrup adalah...", o:["0,1 mm","0,01 mm","0,05 mm","1 mm"], a:1},
+                {id: 303, q:"Jangka Sorong: Utama 2,1 cm, Garis ke-5 berimpit (nst 0,01cm). Hasil?", o:["2,105 cm","2,15 cm","2,60 cm","2,51 cm"], a:1},
+                {id: 304, q:"Ketidakpastian mutlak pengukuran tunggal mistar (nst 1 mm)?", o:["1 mm","0,1 mm","0,5 mm","0,05 mm"], a:2},
+                {id: 305, q:"Bagian mikrometer untuk memutar poros secara kasar?", o:["Anvil","Spindle","Sleeve","Thimble"], a:3},
+                {id: 306, q:"Bagian mikrometer agar tekanan jepit stabil (bunyi klik)?", o:["Thimble","Ratchet","Lock Nut","Frame"], a:1},
+                {id: 307, q:"Data: 10.1, 10.2, 10.3. Nilai rata-ratanya?", o:["10,1","10,2","10,3","10,0"], a:1},
+                {id: 308, q:"Ketidakpastian relatif 5% berhak atas berapa Angka Penting?", o:["2 AP","3 AP","4 AP","1 AP"], a:0},
+                {id: 309, q:"Mikrometer: Utama 4,5 mm, Nonius 20 (0,01 mm). Hasil?", o:["4,52 mm","4,20 mm","4,70 mm","5,00 mm"], a:2},
+                {id: 310, q:"Simulasi: Skala utama 3,2 cm, nonius 0 berimpit lurus. Hasil?", o:["3,20 cm","3,02 cm","3,25 cm","3,00 cm"], a:0},
+                {id: 311, q: "Perhatikan gambar berikut. Berapakah hasil pengukuran jangka sorong tersebut?", img: "https://i.imgur.com/xP9zi8Z.png", o: ["3,33 cm", "3,37 cm", "3,40 cm", "3,07 cm"], a: 1},
+                {id: 312, q: "Perhatikan gambar berikut. Berapakah hasil pengukuran mikrometer tersebut?", img: "https://i.imgur.com/qFEmS5L.png", o: ["6,13 mm", "6,15 mm", "6,63 mm", "6,65 mm"], a: 2}
+            ]
+        };
+
+        const STUDY_MATERIAL = {
+            1: `<strong>LEVEL 1: BESARAN & SATUAN</strong>
+=====================================================
+<strong>1. Besaran Pokok (7 Macam - SI)</strong>
+- Panjang (meter)     - Suhu (Kelvin)
+- Massa (kilogram)    - Kuat Arus (Ampere)
+- Waktu (sekon)       - Intensitas Cahaya (Candela)
+- Jumlah Zat (mol)
+
+<strong>2. Besaran Turunan</strong>
+Besaran yang diturunkan dari besaran pokok.
+Contoh:
+- Luas (Panjang x Lebar) -> m²
+- Kecepatan (Jarak / Waktu) -> m/s
+- Gaya (Massa x Percepatan) -> Newton (kg.m/s²)`,
+
+            2: `<strong>LEVEL 2: PENGUKURAN & ANGKA PENTING</strong>
+=====================================================
+<strong>1. Notasi Ilmiah</strong>
+Format: a,bc... x 10ⁿ (1 ≤ a < 10)
+Contoh: 0,00045 -> 4,5 x 10⁻⁴
+
+<strong>2. Angka Penting (AP)</strong>
+- Semua angka bukan nol adalah AP.
+- Angka nol di antara angka bukan nol adalah AP (105 -> 3 AP).
+- Angka nol di kanan desimal ADALAH AP (2,00 -> 3 AP).`,
+
+            3: `<strong>LEVEL 3: ALAT UKUR PRESISI</strong>
+=====================================================
+<strong>1. Jangka Sorong</strong>
+- Bagian: Rahang tetap/geser, Tangkai kedalaman.
+- Cara Baca: Skala Utama + (Skala Nonius x 0,01 cm).
+
+<strong>2. Mikrometer Sekrup</strong>
+- Bagian: Anvil, Spindle, Sleeve, Thimble, Ratchet.
+- Cara Baca: Skala Utama + (Skala Nonius x 0,01 mm).`
+        };
+
+       // --- CONFIG & VARS ---
+        const CONFIG = {
+            terrainSize: 400,
+            camDistance: 8,
+            walkSpeed: 6,
+            runSpeed: 12,
+            jumpForce: 15,
+            syncInterval: 80,
+            maxRoomPlayers: 45 // BATAS MAKSIMAL PEMAIN
+        };
+
+        const charColors = {
+            skin: 0xFFD1AA, white: 0xFFFFFF, greyBlue: 0x5e7387,
+            black: 0x111111, hair: 0x111111, bag: 0xCC0000, lips: 0xE08A8A, tie: 0x000080
+        };
+
+        let scene, camera, renderer, world, controls;
+        let clock = new THREE.Clock();
+        let terrainMesh, terrainGeo, waterMesh;
+        
+        let playerBody, playerVisual;
+        let characterRig = {}; 
+        let collidableObjects = [];
+        let movingObjects = []; 
+        let particles = []; 
+        
+        let inputVector = { x: 0, y: 0 };
+        let isRunning = false, isJumping = false, isGrounded = false;
+        let jumpCooldown = 0;
+        let isKnockedOut = false; 
+        let knockoutTimer = 0;
+        
+        let gameState = 'mainMenu';
+        let isQuizOpen = false; 
+        
+        // GAME PROGRESS
+        let playerProgress = { 
+            playerName: 'Petualang', 
+            level: 1, 
+            xp: 0,
+            wrongCount: 0, 
+            answeredQuestionIds: [], // Melacak ID soal yang sudah dijawab benar
+            answerHistory: [] // STORES ANSWER DETAILS
+        };
+        
+        let collectibleCubes = []; 
+        let chatBubbleSprites = []; 
+
+        // Firebase
+        let db, auth, userId;
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = JSON.parse(typeof __firebase_config !== 'undefined' ? __firebase_config : '{}');
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+        
+        let remotePlayers = {}; 
+        let lastSyncTime = 0;
+        let isMultiplayer = false; // Mode toggle
+        let currentRoomId = 'global'; // DEFAULT ROOM
+
+        // Map Canvas Context
+        let mapCtx;
+
+        // DOM Cache
+        const els = {
+            mainMenu: document.getElementById('main-menu-container'),
+            contentArea: document.getElementById('content-area'),
+            canvasContainer: document.getElementById('game-canvas-container'),
+            hud: document.getElementById('top-hud'),
+            playerStatsHud: document.getElementById('player-stats-hud'),
+            hudLevel: document.getElementById('hud-level'),
+            hudXp: document.getElementById('hud-xp'),
+            chatToggle: document.getElementById('chat-toggle-btn'),
+            chatDot: document.getElementById('chat-notification-dot'),
+            chatContainer: document.getElementById('chat-container'),
+            chatHistory: document.getElementById('chat-history'),
+            chatInput: document.getElementById('chat-input'),
+            btnSendChat: document.getElementById('btn-send-chat'),
+            joystickZone: document.getElementById('joystick-zone'),
+            joystickKnob: document.getElementById('joystick-knob'),
+            jumpBtn: document.getElementById('jump-button'),
+            runBtn: document.getElementById('run-button'),
+            msg: document.getElementById('game-message'),
+            nameTag: document.getElementById('player-name-tag'),
+            status: document.getElementById('connection-status'),
+            lbList: document.getElementById('leaderboard-list'),
+            onlineCount: document.getElementById('online-count'),
+            onlinePanel: document.getElementById('online-counter-panel'),
+            quizModal: document.getElementById('quiz-modal'),
+            quizQuestion: document.getElementById('quiz-question'),
+            quizOptions: document.getElementById('quiz-options'),
+            studyModal: document.getElementById('study-modal'),
+            studyContent: document.getElementById('study-content'),
+            mapModal: document.getElementById('map-modal'),
+            mapCanvas: document.getElementById('full-map-canvas'),
+            btnOpenMap: document.getElementById('btn-open-map'),
+            reportModal: document.getElementById('report-modal'),
+            reportBody: document.getElementById('report-body'),
+            btnOpenReport: document.getElementById('btn-open-report')
+        };
+
+        // GLOBAL HELPERS FOR HTML ONCLICK
+        window.closeStudyModal = () => {
+            els.studyModal.style.display = 'none';
+            playerProgress.wrongCount = 0; 
+            isQuizOpen = false; 
+        };
+        window.closeMap = () => {
+            els.mapModal.style.display = 'none';
+        };
+        window.closeReport = () => {
+            els.reportModal.style.display = 'none';
+        };
+
+        function init() {
+            renderMainMenu();
+            initAuth(); // Initialize auth regardless, we'll use it for storing progress in singleplayer too if logged in, or just for leaderboard reading
+            mapCtx = els.mapCanvas.getContext('2d');
+        }
+
+        // --- 3D ENGINE ---
+        function init3D() {
+            if (scene) return;
+
+            scene = new THREE.Scene();
+            const skyBlue = 0x87CEEB; 
+            scene.background = new THREE.Color(skyBlue); 
+            scene.fog = new THREE.Fog(skyBlue, 20, 180);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            els.canvasContainer.appendChild(renderer.domElement);
+
+            camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 500);
+            camera.position.set(-130, 8, 0); 
+
+            // IMPORTANT: Changed from THREE.OrbitControls to OrbitControls (imported)
+            controls = new OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.05;
+            controls.screenSpacePanning = false;
+            controls.minDistance = 3;
+            controls.maxDistance = 25;
+            controls.maxPolarAngle = Math.PI / 2 - 0.05;
+
+            world = new CANNON.World();
+            world.gravity.set(0, -30, 0);
+            world.broadphase = new CANNON.NaiveBroadphase();
+            
+            const defMat = new CANNON.Material("default");
+            const charMat = new CANNON.Material("char");
+            const contactMat = new CANNON.ContactMaterial(defMat, charMat, { friction: 0.0, restitution: 0.0 });
+            world.addContactMaterial(contactMat);
+
+            setupLighting();
+            createTerrain();
+            createSpawnPlatform(); 
+            createWater();
+            createVegetation(); 
+            createForestDetails(); 
+            createResidentialArea();
+            createUtilityPoles(); 
+            createPlayground();    
+            createCars(); 
+            createShips(); 
+            createWelcomeBanner(); 
+            createCharacter(charMat); 
+            
+            // Spawn multiple cubes
+            spawnQuestCubes(); 
+            
+            window.addEventListener('resize', onWindowResize);
+            setupControls();
+            animate();
+        }
+
+        function setupLighting() {
+            const hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 0.7);
+            scene.add(hemi);
+            const dir = new THREE.DirectionalLight(0xfffea8, 1.3);
+            dir.position.set(50, 100, 50);
+            dir.castShadow = true;
+            dir.shadow.mapSize.width = 2048;
+            dir.shadow.mapSize.height = 2048;
+            scene.add(dir);
+        }
+
+        function getTerrainHeight(x, z) {
+            if (x < -50) { // Hutan
+                const pathCenter = Math.sin(z * 0.05) * 15;
+                const distFromPath = Math.abs(x - pathCenter + 50); 
+                let height = (Math.sin(x * 0.1) + Math.cos(z * 0.1)) * 3;
+                height += (Math.sin(x * 0.3) + Math.cos(z * 0.2)) * 1;
+                if (distFromPath < 8) {
+                    height *= (distFromPath / 8);
+                }
+                return Math.max(0, height);
+            }
+            else if (x >= -50 && x < 50) { // Perumahan
+                return 1.0 + Math.sin(x*0.1)*0.2;
+            }
+            else { // Pantai
+                let slope = 1.0 - ((x - 50) / 30); 
+                slope += Math.random() * 0.1;
+                if (slope < -5) slope = -5;
+                return slope; 
+            }
+        }
+
+        function createTerrain() {
+            const size = CONFIG.terrainSize;
+            const res = 128;
+            terrainGeo = new THREE.PlaneGeometry(size, size, res, res);
+            terrainGeo.rotateX(-Math.PI / 2);
+
+            const count = terrainGeo.attributes.position.count;
+            const colors = [];
+            const pos = terrainGeo.attributes.position;
+
+            for (let i = 0; i < count; i++) {
+                const x = pos.getX(i);
+                const z = pos.getZ(i);
+                const y = getTerrainHeight(x, z);
+                pos.setY(i, y);
+
+                if (x < -50) {
+                    const pathCenter = Math.sin(z * 0.05) * 15;
+                    const dist = Math.abs(x - pathCenter + 50);
+                    if (dist < 6) colors.push(0.35, 0.25, 0.15); 
+                    else {
+                        const noise = 0.1 * Math.random();
+                        colors.push(0.1, 0.4 + noise, 0.05); 
+                    }
+                }
+                else if (x >= -50 && x < 50) {
+                    if (Math.abs(z) < 6) { // Jalan Utama
+                        colors.push(0.2, 0.2, 0.2); 
+                        if (Math.abs(z) < 0.3 && Math.sin(x*0.5) > 0) {
+                            colors[colors.length-1] = 0.9; colors[colors.length-2] = 0.9; colors[colors.length-3] = 0.9;
+                        }
+                    } else {
+                        colors.push(0.3, 0.6, 0.2);
+                    }
+                }
+                else {
+                    if (y < 0.2) colors.push(0.6, 0.5, 0.3);
+                    else colors.push(0.76, 0.7, 0.5); 
+                }
+            }
+            terrainGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+            terrainGeo.computeVertexNormals();
+
+            terrainMesh = new THREE.Mesh(terrainGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }));
+            terrainMesh.receiveShadow = true;
+            scene.add(terrainMesh);
+            collidableObjects.push(terrainMesh);
+            
+            const groundBody = new CANNON.Body({ mass: 0, material: new CANNON.Material() });
+            groundBody.addShape(new CANNON.Plane());
+            groundBody.quaternion.setFromAxisAngle(new CANNON.Vec3(1, 0, 0), -Math.PI / 2);
+            groundBody.position.y = -5;
+            world.addBody(groundBody);
+        }
+
+        // --- NEW SPAWN PLATFORM ---
+        function createSpawnPlatform() {
+            const startX = -120;
+            const startZ = 0;
+            const y = getTerrainHeight(startX, startZ);
+            
+            const geo = new THREE.CylinderGeometry(5, 5, 0.5, 16);
+            const mat = new THREE.MeshStandardMaterial({color: 0x888888, roughness: 0.9});
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.position.set(startX, y - 0.2, startZ);
+            mesh.receiveShadow = true;
+            scene.add(mesh);
+
+            // Add some simple glowing rings texture effect using a torus
+            const torusGeo = new THREE.TorusGeometry(4.5, 0.1, 8, 32);
+            const torusMat = new THREE.MeshBasicMaterial({color: 0xEC4899});
+            const torus = new THREE.Mesh(torusGeo, torusMat);
+            torus.rotation.x = -Math.PI/2;
+            torus.position.y = 0.3;
+            mesh.add(torus);
+        }
+
+        function createUtilityPoles() {
+            const poleGeo = new THREE.CylinderGeometry(0.25, 0.25, 12); 
+            const poleMat = new THREE.MeshStandardMaterial({color: 0x333333}); 
+            const lampGeo = new THREE.BoxGeometry(1.5, 0.3, 0.6); 
+            const lampMat = new THREE.MeshStandardMaterial({color: 0x999999});
+            const bulbGeo = new THREE.BoxGeometry(1.0, 0.1, 0.4);
+            const bulbMat = new THREE.MeshStandardMaterial({color: 0xffffee, emissive: 0xffffee, emissiveIntensity: 0.8});
+
+            const zPositions = [-8, 8]; 
+            
+            for(let zOffset of zPositions) {
+                for (let x = -45; x < 45; x += 20) {
+                    const pole = new THREE.Mesh(poleGeo, poleMat);
+                    pole.position.set(x, 6, zOffset); 
+                    pole.castShadow = true;
+                    scene.add(pole);
+                    
+                    const lampGroup = new THREE.Group();
+                    lampGroup.position.y = 6; 
+                    lampGroup.rotation.y = zOffset > 0 ? -Math.PI/2 : Math.PI/2; 
+                    
+                    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 1.5), poleMat);
+                    neck.rotation.z = -Math.PI / 2;
+                    neck.position.x = 0.75;
+                    lampGroup.add(neck);
+
+                    const housing = new THREE.Mesh(lampGeo, lampMat);
+                    housing.position.x = 1.5;
+                    lampGroup.add(housing);
+
+                    const bulb = new THREE.Mesh(bulbGeo, bulbMat);
+                    bulb.position.set(1.5, -0.15, 0);
+                    lampGroup.add(bulb);
+
+                    pole.add(lampGroup);
+                    
+                    const body = new CANNON.Body({mass: 0});
+                    body.addShape(new CANNON.Cylinder(0.25, 0.25, 12, 8));
+                    body.position.set(x, 6, zOffset);
+                    world.addBody(body);
+                }
+            }
+        }
+
+        function createPlayground() {
+            const centerX = 65, centerZ = 30; 
+            
+            const frameGeo = new THREE.CylinderGeometry(0.2, 0.2, 6);
+            const frameMat = new THREE.MeshStandardMaterial({color: 0xff4444});
+            const swingGroup = new THREE.Group();
+            swingGroup.position.set(centerX, 3, centerZ);
+            
+            const leg1 = new THREE.Mesh(frameGeo, frameMat); leg1.rotation.z = 0.3; leg1.position.set(-2, 0, 0);
+            const leg2 = new THREE.Mesh(frameGeo, frameMat); leg2.rotation.z = -0.3; leg2.position.set(2, 0, 0);
+            const topBar = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 5), frameMat);
+            topBar.rotation.z = Math.PI/2; topBar.position.y = 2.8;
+            swingGroup.add(leg1); swingGroup.add(leg2); swingGroup.add(topBar);
+            
+            const seatGeo = new THREE.BoxGeometry(0.8, 0.1, 0.4);
+            const seatMat = new THREE.MeshStandardMaterial({color:0xffff00});
+            const seat1 = new THREE.Mesh(seatGeo, seatMat); seat1.position.set(-1, 0.5, 0);
+            const seat2 = new THREE.Mesh(seatGeo, seatMat); seat2.position.set(1, 0.5, 0);
+            
+            const ropeGeo = new THREE.CylinderGeometry(0.05, 0.05, 2.5);
+            const ropeMat = new THREE.MeshStandardMaterial({color: 0xcccccc});
+            const r1 = new THREE.Mesh(ropeGeo, ropeMat); r1.position.set(-1, 1.7, 0);
+            const r2 = new THREE.Mesh(ropeGeo, ropeMat); r2.position.set(1, 1.7, 0);
+            swingGroup.add(seat1); swingGroup.add(seat2); swingGroup.add(r1); swingGroup.add(r2);
+            
+            scene.add(swingGroup);
+            
+            const swingBody = new CANNON.Body({mass:0});
+            swingBody.addShape(new CANNON.Box(new CANNON.Vec3(2.5, 3, 1)));
+            swingBody.position.set(centerX, 3, centerZ);
+            world.addBody(swingBody);
+            
+            const slideGroup = new THREE.Group();
+            slideGroup.position.set(centerX + 10, 0, centerZ);
+            const ladder = new THREE.Mesh(new THREE.BoxGeometry(1, 4, 2), new THREE.MeshStandardMaterial({color:0x4444ff}));
+            ladder.position.set(0, 2, 0);
+            slideGroup.add(ladder);
+            const slide = new THREE.Mesh(new THREE.BoxGeometry(1, 0.2, 6), new THREE.MeshStandardMaterial({color:0xffff00}));
+            slide.position.set(0, 2, 3.5); slide.rotation.x = 0.5;
+            slideGroup.add(slide);
+            scene.add(slideGroup);
+            
+            const slideBody = new CANNON.Body({mass:0});
+            slideBody.addShape(new CANNON.Box(new CANNON.Vec3(1, 2, 4)));
+            slideBody.position.set(centerX + 10, 2, centerZ + 2);
+            world.addBody(slideBody);
+
+            const seesawGroup = new THREE.Group();
+            seesawGroup.position.set(centerX, 0.5, centerZ + 15);
+            const pivot = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 1), new THREE.MeshStandardMaterial({color:0x555555}));
+            pivot.rotation.x = Math.PI/2; seesawGroup.add(pivot);
+            const plank = new THREE.Mesh(new THREE.BoxGeometry(6, 0.2, 0.8), new THREE.MeshStandardMaterial({color:0x8B4513}));
+            plank.position.y = 0.6; plank.rotation.z = 0.2; seesawGroup.add(plank);
+            scene.add(seesawGroup);
+            const seesawBody = new CANNON.Body({mass:0});
+            seesawBody.addShape(new CANNON.Box(new CANNON.Vec3(0.5, 0.5, 0.5)));
+            seesawBody.position.set(centerX, 0.5, centerZ + 15);
+            world.addBody(seesawBody);
+
+            const sandboxGroup = new THREE.Group();
+            sandboxGroup.position.set(centerX + 10, 0.2, centerZ - 10);
+            const sbFrameGeo = new THREE.BoxGeometry(6, 0.4, 6);
+            const sbFrameMat = new THREE.MeshStandardMaterial({color: 0x8B4513});
+            const frame = new THREE.Mesh(sbFrameGeo, sbFrameMat);
+            sandboxGroup.add(frame);
+            const sandGeo = new THREE.BoxGeometry(5.6, 0.45, 5.6);
+            const sandMat = new THREE.MeshStandardMaterial({color: 0xF4A460}); 
+            const sand = new THREE.Mesh(sandGeo, sandMat);
+            sandboxGroup.add(sand);
+            const bucket = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.2, 0.5), new THREE.MeshStandardMaterial({color:0xff00aa}));
+            bucket.position.set(1, 0.5, 1);
+            sandboxGroup.add(bucket);
+            scene.add(sandboxGroup);
+        }
+
+        function createWelcomeBanner() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512; canvas.height = 128;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#ffffff'; ctx.fillRect(0,0,512,128);
+            ctx.fillStyle = '#EC4899'; ctx.font = 'bold 40px Arial'; ctx.textAlign = 'center';
+            ctx.fillText("Selamat Datang Di", 256, 50);
+            ctx.fillStyle = '#3B82F6';
+            ctx.fillText("dunia FISIKA", 256, 100);
+            ctx.lineWidth = 5; ctx.strokeStyle = "#000000"; ctx.strokeRect(0,0,512,128);
+            
+            const tex = new THREE.CanvasTexture(canvas);
+            const mat = new THREE.MeshStandardMaterial({map: tex});
+            const geo = new THREE.BoxGeometry(10, 3, 0.2);
+            const mesh = new THREE.Mesh(geo, mat);
+            
+            mesh.position.set(60, 5, 0); 
+            mesh.rotation.y = -Math.PI / 2; 
+            
+            const postGeo = new THREE.CylinderGeometry(0.2, 0.2, 5);
+            const postMat = new THREE.MeshStandardMaterial({color:0x555555});
+            const p1 = new THREE.Mesh(postGeo, postMat); p1.position.set(0, -2.5, -4.5); p1.rotation.y = Math.PI/2;
+            const p2 = new THREE.Mesh(postGeo, postMat); p2.position.set(0, -2.5, 4.5); p2.rotation.y = Math.PI/2;
+            mesh.add(p1); mesh.add(p2);
+            
+            mesh.castShadow = true;
+            scene.add(mesh);
+            
+            const body = new CANNON.Body({mass: 0});
+            body.addShape(new CANNON.Box(new CANNON.Vec3(1, 5, 5))); 
+            body.position.set(60, 2.5, 0);
+            world.addBody(body);
+        }
+
+        function createWater() {
+            const waterGeo = new THREE.PlaneGeometry(100, 400);
+            const waterMat = new THREE.MeshStandardMaterial({ color: 0x0077be, transparent: true, opacity: 0.6, roughness: 0.1, metalness: 0.1 });
+            waterMesh = new THREE.Mesh(waterGeo, waterMat);
+            waterMesh.rotation.x = -Math.PI / 2;
+            waterMesh.position.set(100, 0.2, 0); 
+            scene.add(waterMesh);
+        }
+
+        function createResidentialArea() {
+            const houseColors = [0xeecfa1, 0xcd5c5c, 0x87CEEB, 0x98FB98, 0xDDA0DD, 0xF0E68C, 0xFFB6C1];
+            const roofColors = [0x8b4513, 0x2F4F4F, 0xA52A2A, 0x556B2F, 0x4B0082];
+
+            for (let x = -40; x < 40; x += 18) { 
+                for (let z = -60; z < 60; z += 18) {
+                    if (Math.abs(z) < 12) continue; 
+                    
+                    if (Math.random() > 0.2) {
+                        const width = 4 + Math.random() * 3; 
+                        const depth = 4 + Math.random() * 3; 
+                        const height = 4 + Math.random() * 6; 
+                        
+                        const houseGroup = new THREE.Group();
+                        houseGroup.position.set(x, height/2, z);
+                        
+                        const wallColor = houseColors[Math.floor(Math.random()*houseColors.length)];
+                        const walls = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), new THREE.MeshStandardMaterial({color: wallColor}));
+                        walls.castShadow = true; walls.receiveShadow = true;
+                        houseGroup.add(walls);
+
+                        const roofColor = roofColors[Math.floor(Math.random()*roofColors.length)];
+                        let roof;
+                        const randRoof = Math.random();
+                        if (randRoof > 0.6) {
+                            roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(width, depth)*0.8, 2, 4), new THREE.MeshStandardMaterial({color: roofColor}));
+                            roof.rotation.y = Math.PI/4;
+                            roof.position.y = height/2 + 1;
+                        } else if (randRoof > 0.3) {
+                            roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(width, depth)*0.7, 2, 4), new THREE.MeshStandardMaterial({color: roofColor}));
+                            roof.position.y = height/2 + 1;
+                        } else {
+                            roof = new THREE.Mesh(new THREE.BoxGeometry(width+0.5, 0.5, depth+0.5), new THREE.MeshStandardMaterial({color: 0x333333}));
+                            roof.position.y = height/2 + 0.25;
+                        }
+                        
+                        roof.castShadow = true;
+                        houseGroup.add(roof);
+
+                        const door = new THREE.Mesh(new THREE.BoxGeometry(1.2, 2.5, 0.2), new THREE.MeshStandardMaterial({color:0x333333}));
+                        door.position.set(0, -height/2 + 1.25, depth/2);
+                        houseGroup.add(door);
+
+                        scene.add(houseGroup);
+
+                        const shape = new CANNON.Box(new CANNON.Vec3(width/2, height/2, depth/2));
+                        const body = new CANNON.Body({ mass: 0 });
+                        body.addShape(shape);
+                        body.position.set(x, height/2, z);
+                        world.addBody(body);
+                    }
+                }
+            }
+        }
+
+        function createCars() {
+            const carGeo = new THREE.BoxGeometry(3, 1.5, 5);
+            const carTopGeo = new THREE.BoxGeometry(2.5, 1, 3);
+            const colors = [0xff0000, 0x0000ff, 0xffff00, 0xffffff, 0x000000];
+
+            for(let i=0; i<5; i++) {
+                const color = colors[i % colors.length];
+                const carGroup = new THREE.Group();
+                
+                const body = new THREE.Mesh(carGeo, new THREE.MeshStandardMaterial({color: color}));
+                body.position.y = 0.75; body.castShadow = true;
+                carGroup.add(body);
+                
+                const top = new THREE.Mesh(carTopGeo, new THREE.MeshStandardMaterial({color: 0x333333}));
+                top.position.y = 2; top.castShadow = true;
+                carGroup.add(top);
+
+                const startX = (Math.random() * 80) - 40;
+                const startZ = (i % 2 === 0) ? 3.5 : -3.5; 
+                carGroup.position.set(startX, 1.2, startZ);
+                
+                if(startZ > 0) carGroup.rotation.y = Math.PI / 2; 
+                else carGroup.rotation.y = -Math.PI / 2; 
+
+                scene.add(carGroup);
+                
+                movingObjects.push({
+                    mesh: carGroup,
+                    type: 'car',
+                    speed: 10 + Math.random() * 5,
+                    dir: startZ > 0 ? 1 : -1,
+                    minX: -45, maxX: 45
+                });
+            }
+        }
+
+        function createShips() {
+            const hullGeo = new THREE.BoxGeometry(4, 1.5, 8);
+            const cabinGeo = new THREE.BoxGeometry(3, 2, 3);
+            const funnelGeo = new THREE.CylinderGeometry(0.5, 0.5, 2, 8);
+
+            for(let i=0; i<3; i++) {
+                const shipGroup = new THREE.Group();
+                
+                const hull = new THREE.Mesh(hullGeo, new THREE.MeshStandardMaterial({color: 0xffffff}));
+                hull.position.y = 0.5; hull.castShadow = true;
+                shipGroup.add(hull);
+                
+                const cabin = new THREE.Mesh(cabinGeo, new THREE.MeshStandardMaterial({color: 0xcc0000}));
+                cabin.position.y = 2; cabin.position.z = -1; cabin.castShadow = true;
+                shipGroup.add(cabin);
+
+                const funnel = new THREE.Mesh(funnelGeo, new THREE.MeshStandardMaterial({color: 0x333333}));
+                funnel.position.y = 3.5; funnel.position.z = -1;
+                shipGroup.add(funnel);
+
+                const z = (Math.random() * 200) - 100;
+                shipGroup.position.set(100 + Math.random()*40, 0, z);
+                
+                scene.add(shipGroup);
+                
+                movingObjects.push({
+                    mesh: shipGroup,
+                    type: 'ship',
+                    speed: 3 + Math.random() * 3,
+                    dir: Math.random() > 0.5 ? 1 : -1,
+                    minZ: -150, maxZ: 150
+                });
+            }
+        }
+
+        function createVegetation() {
+            const treeGeo = new THREE.CylinderGeometry(0.4, 0.6, 3, 6);
+            const treeMat = new THREE.MeshStandardMaterial({color: 0x5c4033});
+            
+            const createPineTop = () => {
+                const g = new THREE.Group();
+                const c1 = new THREE.Mesh(new THREE.ConeGeometry(2, 3, 8), new THREE.MeshStandardMaterial({color: 0x1a472a}));
+                c1.position.y = 3; c1.castShadow = true;
+                const c2 = new THREE.Mesh(new THREE.ConeGeometry(1.5, 2.5, 8), new THREE.MeshStandardMaterial({color: 0x1a472a}));
+                c2.position.y = 4.5; c2.castShadow = true;
+                g.add(c1); g.add(c2);
+                return g;
+            };
+
+            const leafGeo = new THREE.DodecahedronGeometry(2);
+            const leafMat = new THREE.MeshStandardMaterial({color: 0x2d5a27});
+
+            const palmTrunkGeo = new THREE.CylinderGeometry(0.3, 0.5, 5, 6);
+            const palmTrunkMat = new THREE.MeshStandardMaterial({color: 0x8b5a2b});
+            const palmLeafGeo = new THREE.ConeGeometry(2, 1, 5);
+            const palmLeafMat = new THREE.MeshStandardMaterial({color: 0x6b8e23});
+
+            for(let i=0; i<150; i++) {
+                const x = (Math.random() - 0.5) * 380; 
+                const z = (Math.random() - 0.5) * 380;
+                
+                if (x < -50) {
+                     const y = getTerrainHeight(x, z);
+                     const grp = new THREE.Group();
+                     // UPDATED: Offset Y untuk menanam pohon agar tidak melayang
+                     grp.position.set(x, y - 0.3, z);
+                     const trunk = new THREE.Mesh(treeGeo, treeMat);
+                     trunk.position.y = 1.5; trunk.castShadow = true;
+                     grp.add(trunk);
+                     
+                     if (Math.random() > 0.3) {
+                         grp.add(createPineTop());
+                     } else {
+                         const leaf = new THREE.Mesh(leafGeo, leafMat);
+                         leaf.position.y = 4; leaf.castShadow = true;
+                         grp.add(leaf);
+                     }
+                     
+                     const s = 0.8 + Math.random()*0.8;
+                     grp.scale.set(s,s,s);
+                     scene.add(grp);
+                     
+                     const body = new CANNON.Body({mass:0});
+                     body.addShape(new CANNON.Cylinder(0.5*s, 0.5*s, 10, 8));
+                     body.position.set(x, y, z);
+                     world.addBody(body);
+                }
+                else if (x > 55 && x < 85) {
+                    const y = getTerrainHeight(x, z);
+                    const grp = new THREE.Group();
+                    grp.position.set(x, y - 0.3, z);
+                    const trunk = new THREE.Mesh(palmTrunkGeo, palmTrunkMat);
+                    trunk.position.y = 2.5; trunk.rotation.z = (Math.random()-0.5)*0.3; trunk.castShadow = true;
+                    grp.add(trunk);
+                    const leaf = new THREE.Mesh(palmLeafGeo, palmLeafMat);
+                    leaf.position.set(0, 5, 0); leaf.castShadow = true;
+                    grp.add(leaf);
+                    scene.add(grp);
+                    const body = new CANNON.Body({mass:0});
+                    body.addShape(new CANNON.Cylinder(0.4, 0.4, 10, 8));
+                    body.position.set(x, y, z);
+                    world.addBody(body);
+                }
+                else if (x > -40 && x < 40) {
+                     if (Math.abs(z) > 12) {
+                         const y = getTerrainHeight(x, z);
+                         const grp = new THREE.Group();
+                         grp.position.set(x, y - 0.3, z);
+                         
+                         const trunk = new THREE.Mesh(treeGeo, treeMat);
+                         trunk.position.y = 2.0; 
+                         trunk.scale.y = 1.5; 
+                         trunk.castShadow = true;
+                         grp.add(trunk);
+                         
+                         const top = createPineTop();
+                         top.scale.set(1.5, 2.0, 1.5); 
+                         top.position.y = 1.0;
+                         grp.add(top);
+                         
+                         grp.scale.set(1.0, 1.2 + Math.random()*0.5, 1.0); 
+                         scene.add(grp);
+                         
+                         const body = new CANNON.Body({mass:0});
+                         body.addShape(new CANNON.Cylinder(0.5, 0.5, 15, 8));
+                         body.position.set(x, y, z);
+                         world.addBody(body);
+                     }
+                }
+            }
+        }
+        
+        // --- BARU: DETAIL HUTAN (SEMAK & BATU) ---
+        function createForestDetails() {
+            const bushGeo = new THREE.DodecahedronGeometry(1); 
+            const rockGeo = new THREE.DodecahedronGeometry(1); 
+            const grassGeo = new THREE.ConeGeometry(0.2, 1, 4); 
+
+            const bushMat = new THREE.MeshStandardMaterial({color: 0x228b22}); 
+            const rockMat = new THREE.MeshStandardMaterial({color: 0x696969}); 
+            const grassMat = new THREE.MeshStandardMaterial({color: 0x32cd32}); 
+
+            for (let i = 0; i < 200; i++) { 
+                const x = -50 - Math.random() * 100; // Area Hutan (x < -50)
+                const z = (Math.random() - 0.5) * 380;
+
+                const pathCenter = Math.sin(z * 0.05) * 15;
+                const distFromPath = Math.abs(x - pathCenter + 50);
+                if (distFromPath < 4) continue; 
+
+                const y = getTerrainHeight(x, z);
+                const type = Math.random();
+
+                if (type < 0.6) { 
+                    if (Math.random() > 0.5) {
+                        const grp = new THREE.Group();
+                        grp.position.set(x, y, z);
+                        for(let j=0; j<3; j++) {
+                            const blade = new THREE.Mesh(grassGeo, grassMat);
+                            blade.position.set((Math.random()-0.5)*0.5, 0.5, (Math.random()-0.5)*0.5);
+                            blade.rotation.x = (Math.random()-0.5)*0.5;
+                            blade.rotation.z = (Math.random()-0.5)*0.5;
+                            blade.scale.set(1, 0.8+Math.random()*0.5, 1);
+                            blade.castShadow = true;
+                            grp.add(blade);
+                        }
+                        scene.add(grp);
+                    } else {
+                        const bush = new THREE.Mesh(bushGeo, bushMat);
+                        const s = 0.5 + Math.random() * 0.5;
+                        bush.scale.set(s, s*0.7, s);
+                        bush.position.set(x, y + s*0.4, z);
+                        bush.castShadow = true;
+                        scene.add(bush);
+                    }
+                } else { 
+                    const rock = new THREE.Mesh(rockGeo, rockMat);
+                    const s = 0.4 + Math.random() * 0.6;
+                    rock.scale.set(s, s*0.8, s);
+                    rock.position.set(x, y + s*0.5, z);
+                    rock.rotation.set(Math.random()*Math.PI, Math.random()*Math.PI, Math.random()*Math.PI);
+                    rock.castShadow = true;
+                    scene.add(rock);
+
+                    const body = new CANNON.Body({mass: 0});
+                    body.addShape(new CANNON.Sphere(s*0.9)); 
+                    body.position.set(x, y + s*0.5, z);
+                    world.addBody(body);
+                }
+            }
+        }
+
+        function updateMovingObjects(dt) {
+            movingObjects.forEach(obj => {
+                if (obj.type === 'car') {
+                    obj.mesh.position.x += obj.speed * obj.dir * dt;
+                    if (obj.mesh.position.x > obj.maxX) obj.mesh.position.x = obj.minX;
+                    if (obj.mesh.position.x < obj.minX) obj.mesh.position.x = obj.maxX;
+                } 
+                else if (obj.type === 'ship') {
+                    obj.mesh.position.z += obj.speed * obj.dir * dt;
+                    obj.mesh.rotation.y = obj.dir > 0 ? 0 : Math.PI;
+                    obj.mesh.position.y = Math.sin(clock.elapsedTime + obj.mesh.position.x) * 0.5;
+                    if (obj.mesh.position.z > obj.maxZ) { obj.mesh.position.z = obj.minZ; }
+                    if (obj.mesh.position.z < obj.minZ) { obj.mesh.position.z = obj.maxZ; }
+                }
+            });
+        }
+
+        function createLimb(w, h, d, color, offsetX, offsetY, offsetZ) {
+            const geometry = new THREE.BoxGeometry(w, h, d); geometry.translate(0, -h/2, 0); 
+            const mat = new THREE.MeshStandardMaterial({ color: color });
+            const mesh = new THREE.Mesh(geometry, mat); mesh.castShadow = true;
+            const pivot = new THREE.Group(); pivot.add(mesh); pivot.position.set(offsetX, offsetY, offsetZ);
+            return { pivot, mesh }; 
+        }
+
+        function createCharacter(material) {
+            const radius = 0.3, height = 1.7;
+            const shape = new CANNON.Cylinder(radius, radius, height, 8);
+            const q = new CANNON.Quaternion(); q.setFromAxisAngle(new CANNON.Vec3(1,0,0), -Math.PI/2);
+            
+            // UPDATED: SPAWN DI TENGAH HUTAN (-120), Posisi Y dihitung otomatis dari terrain
+            const startX = -120;
+            const startZ = 0;
+            const startY = getTerrainHeight(startX, startZ) + 5; 
+
+            playerBody = new CANNON.Body({ mass: 60, fixedRotation: true, position: new CANNON.Vec3(startX, startY, startZ), material: material });
+            playerBody.addShape(shape, new CANNON.Vec3(0,0,0), q);
+            playerBody.linearDamping = 0.0; world.addBody(playerBody);
+
+            playerVisual = new THREE.Group(); scene.add(playerVisual);
+            playerVisual.rotation.y = -Math.PI / 2; 
+
+            characterRig.hips = new THREE.Group(); characterRig.hips.position.y = -0.85; playerVisual.add(characterRig.hips);
+
+            const hipsMesh = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.15, 0.3), new THREE.MeshStandardMaterial({ color: charColors.greyBlue }));
+            hipsMesh.position.y = 1.0; characterRig.hips.add(hipsMesh);
+            const torsoGeo = new THREE.BoxGeometry(0.5, 0.6, 0.25); torsoGeo.translate(0, 0.3, 0);
+            characterRig.torso = new THREE.Mesh(torsoGeo, new THREE.MeshStandardMaterial({ color: charColors.white }));
+            hipsMesh.add(characterRig.torso);
+            const bag = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.4, 0.15), new THREE.MeshStandardMaterial({ color: charColors.bag }));
+            bag.position.set(0, 0.3, -0.2); characterRig.torso.add(bag);
+            const tie = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.35, 0.05), new THREE.MeshStandardMaterial({ color: charColors.tie }));
+            tie.position.set(0, 0.25, 0.13); tie.rotation.x = -0.1; characterRig.torso.add(tie);
+
+            const headGroup = new THREE.Group(); headGroup.position.set(0, 0.6, 0); characterRig.torso.add(headGroup); characterRig.head = headGroup;
+            const neck = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), new THREE.MeshStandardMaterial({ color: charColors.skin }));
+            neck.position.y = 0.05; headGroup.add(neck);
+            const headMesh = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.35, 0.3), new THREE.MeshStandardMaterial({ color: charColors.skin }));
+            headMesh.position.y = 0.3; headGroup.add(headMesh);
+            const hair = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.1, 0.32), new THREE.MeshStandardMaterial({ color: charColors.hair }));
+            hair.position.y = 0.45; headGroup.add(hair);
+            const eyeGeo = new THREE.BoxGeometry(0.05, 0.03, 0.01); const eyeMat = new THREE.MeshStandardMaterial({ color: 0x000000 });
+            const eyeL = new THREE.Mesh(eyeGeo, eyeMat); eyeL.position.set(-0.08, 0.3, 0.151);
+            const eyeR = new THREE.Mesh(eyeGeo, eyeMat); eyeR.position.set(0.08, 0.3, 0.151);
+            headGroup.add(eyeL, eyeR); characterRig.eyes = { l: eyeL, r: eyeR };
+
+            const armL = createLimb(0.12, 0.35, 0.12, charColors.white, -0.31, 0.55, 0);
+            const foreArmL = createLimb(0.1, 0.25, 0.1, charColors.skin, 0, -0.35, 0);
+            const handL = new THREE.Group(); handL.position.y = -0.25;
+            const handMeshL = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.1, 0.1), new THREE.MeshStandardMaterial({ color: charColors.skin }));
+            handMeshL.position.y = -0.05; handL.add(handMeshL);
+            characterRig.torso.add(armL.pivot); armL.mesh.add(foreArmL.pivot); foreArmL.mesh.add(handL);
+            characterRig.armL = armL.pivot; characterRig.foreArmL = foreArmL.pivot; characterRig.handL = handL;
+
+            const armR = createLimb(0.12, 0.35, 0.12, charColors.white, 0.31, 0.55, 0);
+            const foreArmR = createLimb(0.1, 0.25, 0.1, charColors.skin, 0, -0.35, 0);
+            const handR = new THREE.Group(); handR.position.y = -0.25;
+            const handMeshR = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.1, 0.1), new THREE.MeshStandardMaterial({ color: charColors.skin }));
+            handMeshR.position.y = -0.05; handR.add(handMeshR);
+            characterRig.torso.add(armR.pivot); armR.mesh.add(foreArmR.pivot); foreArmR.mesh.add(handR);
+            characterRig.armR = armR.pivot; characterRig.foreArmR = foreArmR.pivot; characterRig.handR = handR;
+
+            const legL = createLimb(0.18, 0.45, 0.18, charColors.greyBlue, -0.15, 0, 0);
+            const calfL = createLimb(0.15, 0.45, 0.15, charColors.greyBlue, 0, -0.45, 0);
+            hipsMesh.add(legL.pivot); legL.mesh.add(calfL.pivot);
+            characterRig.legL = legL.pivot; characterRig.calfL = calfL.pivot;
+
+            const legR = createLimb(0.18, 0.45, 0.18, charColors.greyBlue, 0.15, 0, 0);
+            const calfR = createLimb(0.15, 0.45, 0.15, charColors.greyBlue, 0, -0.45, 0);
+            hipsMesh.add(legR.pivot); legR.mesh.add(calfR.pivot);
+            characterRig.legR = legR.pivot; characterRig.calfR = calfR.pivot;
+            
+            const shoeMat = new THREE.MeshStandardMaterial({color: charColors.black});
+            const shoeGeo = new THREE.BoxGeometry(0.16, 0.1, 0.25); shoeGeo.translate(0,-0.05,0.05);
+            const shoeL = new THREE.Mesh(shoeGeo, shoeMat); shoeL.position.y = -0.45; calfL.mesh.add(shoeL);
+            const shoeR = new THREE.Mesh(shoeGeo, shoeMat); shoeR.position.y = -0.45; calfR.mesh.add(shoeR);
+        }
+
+        function updatePhysics(dt) {
+            if(jumpCooldown > 0) jumpCooldown -= dt;
+            const terrainH = getTerrainHeight(playerBody.position.x, playerBody.position.z);
+            const distToGround = playerBody.position.y - terrainH;
+            isGrounded = distToGround <= 0.90 && playerBody.velocity.y <= 0.1;
+
+            if (playerBody.position.x > 85 && playerBody.position.y < 0.5) {
+                playerBody.velocity.x *= 0.8; playerBody.velocity.z *= 0.8;
+            }
+
+            if (!isKnockedOut) {
+                for (let obj of movingObjects) {
+                    if (obj.type === 'car') {
+                        const dx = playerBody.position.x - obj.mesh.position.x;
+                        const dz = playerBody.position.z - obj.mesh.position.z;
+                        const dist = Math.sqrt(dx*dx + dz*dz);
+                        
+                        if (dist < 3.5) { 
+                            isKnockedOut = true;
+                            knockoutTimer = 3.0; 
+                            showGameMessage("TERTABRAK!");
+                            playerBody.velocity.set(0, 10, 0); 
+                            if (obj.dir > 0) playerBody.velocity.x += 10; 
+                            else playerBody.velocity.x -= 10;
+                            playerVisual.rotation.z = Math.PI / 2; 
+                            playerVisual.position.y -= 0.5;
+                        }
+                    }
+                }
+            }
+
+            if (isKnockedOut) {
+                knockoutTimer -= dt;
+                if (knockoutTimer <= 0) {
+                    isKnockedOut = false;
+                    playerVisual.rotation.z = 0; 
+                    playerBody.velocity.set(0, 0, 0);
+                    playerBody.position.y += 1;
+                }
+                playerVisual.position.copy(playerBody.position);
+                return; 
+            }
+
+            const speed = (isRunning) ? CONFIG.runSpeed : CONFIG.walkSpeed;
+            const camFwd = new THREE.Vector3(); camera.getWorldDirection(camFwd); camFwd.y = 0; camFwd.normalize();
+            const camRight = new THREE.Vector3(); camRight.crossVectors(camFwd, new THREE.Vector3(0, 1, 0)); camRight.normalize();
+            const moveVec = camFwd.clone().multiplyScalar(inputVector.y).add(camRight.clone().multiplyScalar(inputVector.x));
+
+            if (moveVec.length() > 0.1) {
+                moveVec.normalize();
+                playerBody.velocity.x += (moveVec.x * speed - playerBody.velocity.x) * 0.15;
+                playerBody.velocity.z += (moveVec.z * speed - playerBody.velocity.z) * 0.15;
+                const targetRot = Math.atan2(moveVec.x, moveVec.z);
+                let rotDiff = targetRot - playerVisual.rotation.y;
+                while (rotDiff > Math.PI) rotDiff -= Math.PI * 2; while (rotDiff < -Math.PI) rotDiff += Math.PI * 2;
+                playerVisual.rotation.y += rotDiff * dt * 10;
+            } else {
+                if (isGrounded) { playerBody.velocity.x = 0; playerBody.velocity.z = 0; } 
+                else { playerBody.velocity.x *= 0.99; playerBody.velocity.z *= 0.99; }
+            }
+
+            if (isJumping && isGrounded && jumpCooldown <= 0) {
+                playerBody.velocity.y = CONFIG.jumpForce; isGrounded = false; isJumping = false; jumpCooldown = 0.2;
+            } else if (isGrounded) {
+                const targetY = terrainH + 0.85; playerBody.position.y = THREE.MathUtils.lerp(playerBody.position.y, targetY, 0.4); playerBody.velocity.y = 0;
+            }
+            playerVisual.position.copy(playerBody.position);
+            animateCharacter(moveVec.length(), isRunning, dt);
+        }
+
+        function animateCharacter(speed, isRunning, dt) {
+            if(!characterRig.hips) return;
+            if (!characterRig.blinkState) characterRig.blinkState = { time: 0, duration: 0.15, isBlinking: false, nextBlink: 3.0 };
+            const blink = characterRig.blinkState; blink.time += dt;
+            if (!blink.isBlinking && blink.time > blink.nextBlink) { blink.isBlinking = true; blink.time = 0; }
+            if (blink.isBlinking) {
+                const p = blink.time / blink.duration; let sy = p < 0.5 ? 1.0 - (p * 1.8) : 0.1 + ((p - 0.5) * 1.8);
+                characterRig.eyes.l.scale.y = sy; characterRig.eyes.r.scale.y = sy;
+                if (p >= 1.0) { blink.isBlinking = false; blink.time = 0; blink.nextBlink = 2+Math.random()*4; characterRig.eyes.l.scale.y=1; }
+            }
+            const blendSpeed = dt * 5;
+            if (speed > 0.1 && isGrounded) {
+                const t = clock.elapsedTime * (isRunning ? 18 : 10); const amp = isRunning ? 2.0 : 0.8;
+                characterRig.legL.rotation.x = Math.sin(t) * amp; characterRig.legR.rotation.x = -Math.sin(t) * amp;
+                characterRig.calfL.rotation.x = Math.max(0, Math.cos(t)) * (isRunning?2.2:1.0); characterRig.calfR.rotation.x = Math.max(0, -Math.cos(t)) * (isRunning?2.2:1.0);
+                characterRig.armL.rotation.x = -Math.sin(t) * (isRunning?1.5:0.8); characterRig.armR.rotation.x = Math.sin(t) * (isRunning?1.5:0.8);
+                characterRig.hips.position.y = -0.85 + Math.abs(Math.sin(t)) * 0.05;
+                const tilt = isRunning ? 0.3 : 0.1; characterRig.hips.rotation.x = THREE.MathUtils.lerp(characterRig.hips.rotation.x, tilt, blendSpeed);
+            } else {
+                const idleTime = Date.now() * 0.002; const breath = Math.sin(idleTime) * 0.02;
+                characterRig.legL.rotation.x = THREE.MathUtils.lerp(characterRig.legL.rotation.x, 0, blendSpeed);
+                characterRig.legR.rotation.x = THREE.MathUtils.lerp(characterRig.legR.rotation.x, 0, blendSpeed);
+                characterRig.calfL.rotation.x = THREE.MathUtils.lerp(characterRig.calfL.rotation.x, 0, blendSpeed);
+                characterRig.calfR.rotation.x = THREE.MathUtils.lerp(characterRig.calfR.rotation.x, 0, blendSpeed);
+                characterRig.armL.rotation.x = THREE.MathUtils.lerp(characterRig.armL.rotation.x, 0, blendSpeed);
+                characterRig.armL.rotation.z = THREE.MathUtils.lerp(characterRig.armL.rotation.z, 0.1 + breath, blendSpeed);
+                characterRig.armR.rotation.x = THREE.MathUtils.lerp(characterRig.armR.rotation.x, 0, blendSpeed);
+                characterRig.armR.rotation.z = THREE.MathUtils.lerp(characterRig.armR.rotation.z, -0.1 - breath, blendSpeed);
+                characterRig.hips.position.y = THREE.MathUtils.lerp(characterRig.hips.position.y, -0.85 + breath, blendSpeed);
+                characterRig.hips.rotation.x = THREE.MathUtils.lerp(characterRig.hips.rotation.x, 0, blendSpeed);
+            }
+        }
+
+        // --- CUBE & QUIZ SYSTEM ---
+        function spawnQuestCubes() {
+            // Clear old
+            collectibleCubes.forEach(c => scene.remove(c));
+            collectibleCubes = [];
+
+            // Spawn 10 cubes at random positions across map
+            const cubeGeo = new THREE.BoxGeometry(0.8, 0.8, 0.8); // Ukuran diperkecil sesuai request
+            const cubeMat = new THREE.MeshStandardMaterial({ 
+                color: 0xffd700, 
+                metalness: 0.8, 
+                roughness: 0.1,
+                emissive: 0xffd700, // Glowing yellow
+                emissiveIntensity: 0.5
+            });
+
+            for(let i=0; i<10; i++) {
+                const mesh = new THREE.Mesh(cubeGeo, cubeMat);
+                // Random pos spread larger (380)
+                const rx = (Math.random() - 0.5) * 380; 
+                const rz = (Math.random() - 0.5) * 380;
+                const ry = getTerrainHeight(rx, rz) + 1.5;
+                
+                mesh.position.set(rx, ry, rz);
+                
+                // Add glow light
+                const light = new THREE.PointLight(0xffaa00, 2, 5);
+                mesh.add(light);
+                
+                scene.add(mesh);
+                collectibleCubes.push(mesh);
+            }
+        }
+
+        function checkCollection() {
+            // FIXED: Check flag agar tidak spam openQuiz
+            if (collectibleCubes.length === 0 || isQuizOpen) return;
+
+            // Rotate all cubes
+            collectibleCubes.forEach(c => c.rotation.y += 0.02);
+
+            // Check distance
+            for (let i = 0; i < collectibleCubes.length; i++) {
+                const cube = collectibleCubes[i];
+                if (cube.visible && playerBody.position.distanceTo(cube.position) < 2.5) {
+                    // Open Quiz
+                    openQuiz(cube);
+                    break; // Only one at a time
+                }
+            }
+        }
+
+        let currentActiveCube = null;
+        
+        // PARTIKEL PERAYAAN
+        function createCelebrationParticles() {
+            if (!currentActiveCube) return;
+            const pos = currentActiveCube.position;
+            
+            for(let i=0; i<20; i++) {
+                const pGeo = new THREE.BoxGeometry(0.2, 0.2, 0.2);
+                const pMat = new THREE.MeshBasicMaterial({color: Math.random() * 0xffffff});
+                const p = new THREE.Mesh(pGeo, pMat);
+                p.position.copy(pos);
+                
+                // Velocity random
+                const vel = new THREE.Vector3(
+                    (Math.random()-0.5)*10, 
+                    Math.random()*10, 
+                    (Math.random()-0.5)*10
+                );
+                
+                scene.add(p);
+                particles.push({mesh: p, velocity: vel, life: 2.0});
+            }
+        }
+        
+        function updateParticles(dt) {
+            for(let i=particles.length-1; i>=0; i--) {
+                const p = particles[i];
+                p.life -= dt;
+                p.velocity.y -= 9.8 * dt; // Gravity
+                p.mesh.position.add(p.velocity.clone().multiplyScalar(dt));
+                p.mesh.rotation.x += dt;
+                
+                if(p.life <= 0) {
+                    scene.remove(p.mesh);
+                    particles.splice(i, 1);
+                }
+            }
+        }
+
+        function openQuiz(cube) {
+            isQuizOpen = true; // Lock quiz state
+            currentActiveCube = cube;
+            
+            // Get available questions based on level and answered IDs
+            const currentLevel = playerProgress.level > 3 ? 3 : playerProgress.level;
+            const allQuestions = QUESTION_BANK[currentLevel] || QUESTION_BANK[1];
+            
+            // FILTER: Hanya ambil soal yang belum dijawab dengan benar
+            const availableQuestions = allQuestions.filter(q => !playerProgress.answeredQuestionIds.includes(q.id));
+            
+            if (availableQuestions.length === 0) {
+                // Jika soal habis tapi level belum naik (kasus jarang jika hitungan pas)
+                els.quizQuestion.textContent = "Hebat! Kamu sudah menyelesaikan semua soal di level ini.";
+                els.quizOptions.innerHTML = '<button class="quiz-option" onclick="handleEmptyQuiz()">Lanjut Petualangan</button>';
+                els.quizModal.style.display = 'flex';
+                return;
+            }
+
+            const q = availableQuestions[Math.floor(Math.random() * availableQuestions.length)];
+            
+            // Populate UI
+            els.quizQuestion.textContent = q.q;
+            if (q.img) {
+                els.quizQuestion.innerHTML += `<br><img src="${q.img}" style="max-width:100%; height:auto; border-radius:8px; margin-top:10px;">`;
+            }
+            els.quizOptions.innerHTML = '';
+            
+            q.o.forEach((opt, idx) => {
+                const btn = document.createElement('button');
+                btn.className = 'quiz-option';
+                btn.textContent = opt;
+                // Pass question object to verify if we need to swap
+                btn.onclick = () => handleAnswer(idx, q); 
+                els.quizOptions.appendChild(btn);
+            });
+
+            els.quizModal.style.display = 'flex';
+        }
+        
+        // Helper function for empty quiz pool
+        window.handleEmptyQuiz = () => {
+            els.quizModal.style.display = 'none';
+            isQuizOpen = false;
+             if (currentActiveCube) {
+                scene.remove(currentActiveCube);
+                collectibleCubes = collectibleCubes.filter(c => c !== currentActiveCube);
+                currentActiveCube = null;
+                spawnSingleCube();
+            }
+        };
+
+        function handleAnswer(selectedIdx, currentQ) {
+            els.quizModal.style.display = 'none';
+            isQuizOpen = false; // Unlock state
+            
+            const isCorrect = selectedIdx === currentQ.a;
+            
+            // SAVE HISTORY
+            const historyItem = {
+                question: currentQ.q,
+                selected: currentQ.o[selectedIdx],
+                correctAnswer: currentQ.o[currentQ.a],
+                isCorrect: isCorrect,
+                timestamp: Date.now()
+            };
+            if(!playerProgress.answerHistory) playerProgress.answerHistory = [];
+            playerProgress.answerHistory.push(historyItem);
+
+            if (isCorrect) {
+                showGameMessage("BENAR! +10 XP");
+                createCelebrationParticles();
+                
+                // 1. ADD XP
+                playerProgress.xp += 10;
+                
+                // 2. MARK QUESTION AS ANSWERED
+                if (!playerProgress.answeredQuestionIds.includes(currentQ.id)) {
+                    playerProgress.answeredQuestionIds.push(currentQ.id);
+                }
+                
+                // REALTIME UPDATE UI (OPTIMISTIC)
+                updateUI();
+                
+                // Remove cube
+                if (currentActiveCube) {
+                    scene.remove(currentActiveCube);
+                    collectibleCubes = collectibleCubes.filter(c => c !== currentActiveCube);
+                    currentActiveCube = null;
+                }
+                
+                // Logic Progress
+                playerProgress.correctInLevel++;
+                playerProgress.wrongCount = 0; // Reset wrong streak
+                
+                // 3. CHECK LEVEL UP (Based on XP Threshold)
+                // Level 1 -> 2 requires 100 XP total
+                // Level 2 -> 3 requires 200 XP total
+                const nextLevel = Math.floor(playerProgress.xp / 100) + 1;
+                
+                if (nextLevel > playerProgress.level && playerProgress.level < 3) {
+                    levelUp();
+                } else if (playerProgress.level === 3 && playerProgress.xp >= 300) {
+                     showGameMessage("MASTER FISIKA! KAMU TAMAT!");
+                }
+                
+                saveProgress();
+                
+                // Spawn replacement cube elsewhere
+                spawnSingleCube();
+
+            } else {
+                showGameMessage("SALAH!");
+                playerProgress.wrongCount++;
+                
+                saveProgress(); // Save wrong answer status too
+
+                if (playerProgress.wrongCount >= 3) {
+                    showStudyMaterial();
+                } else {
+                    // Manual push logic without vector sub
+                    const dx = playerBody.position.x - currentActiveCube.position.x;
+                    const dz = playerBody.position.z - currentActiveCube.position.z;
+                    const len = Math.sqrt(dx*dx + dz*dz);
+                    if (len > 0) {
+                        playerBody.position.x += (dx/len) * 3;
+                        playerBody.position.z += (dz/len) * 3;
+                    }
+                }
+            }
+        }
+
+        function spawnSingleCube() {
+            const cubeGeo = new THREE.BoxGeometry(0.8, 0.8, 0.8);
+            const cubeMat = new THREE.MeshStandardMaterial({ 
+                color: 0xffd700, 
+                metalness: 0.8, 
+                roughness: 0.1,
+                emissive: 0xffd700,
+                emissiveIntensity: 0.5
+            });
+            const mesh = new THREE.Mesh(cubeGeo, cubeMat);
+            const rx = (Math.random() - 0.5) * 380; 
+            const rz = (Math.random() - 0.5) * 380;
+            const ry = getTerrainHeight(rx, rz) + 1.5;
+            mesh.position.set(rx, ry, rz);
+            const light = new THREE.PointLight(0xffaa00, 2, 5);
+            mesh.add(light);
+            scene.add(mesh);
+            collectibleCubes.push(mesh);
+        }
+
+        function levelUp() {
+            playerProgress.level++;
+            // Remove answered questions from previous levels if needed, or just keep accumulating.
+            // Reset correct count for stats only, not logic
+            playerProgress.correctInLevel = 0;
+            
+            showGameMessage("NAIK LEVEL " + playerProgress.level + "! SELAMAT!");
+            playNotificationSound(); // Celebrate sound
+            
+            // Visual Celebration (Simple jump & spin)
+            playerBody.velocity.y = 20;
+            
+            // Update stars in name tag
+            updateNameTag();
+            updateUI();
+        }
+
+        function showStudyMaterial() {
+            els.studyContent.innerHTML = STUDY_MATERIAL[playerProgress.level] || "Pelajari Fisika Dasar.";
+            els.studyModal.style.display = 'flex';
+        }
+        // --- END QUIZ SYSTEM ---
+
+        // --- MAP LOGIC (POP UP) ---
+        function drawFullMap() {
+            if (!mapCtx || !playerBody) return;
+            const ctx = mapCtx;
+            const w = 300, h = 300;
+            const terrainSize = CONFIG.terrainSize; // 400
+            const scale = w / terrainSize; 
+
+            // Clear
+            ctx.fillStyle = "#111827"; 
+            ctx.fillRect(0,0,w,h);
+
+            // Draw Terrain Hint (Simple)
+            // Left (Forest): < 100px on map
+            ctx.fillStyle = "#064e3b"; // Dark Green
+            ctx.fillRect(0, 0, (terrainSize/2 - 50) * scale, h); 
+            // Center (City):
+            ctx.fillStyle = "#374151"; // Gray
+            ctx.fillRect((terrainSize/2 - 50) * scale, 0, 100 * scale, h);
+            // Right (Beach):
+            ctx.fillStyle = "#1e3a8a"; // Blue
+            ctx.fillRect((terrainSize/2 + 50) * scale, 0, (terrainSize/2 - 50) * scale, h);
+
+            // Coordinates center offset
+            const cx = w/2; 
+            const cy = h/2;
+
+            // Draw Cubes
+            collectibleCubes.forEach(c => {
+                 const x = (c.position.x) * scale + cx;
+                 const y = (c.position.z) * scale + cy;
+                 
+                 ctx.fillStyle = "#fbbf24"; // Gold
+                 ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI*2); ctx.fill();
+            });
+            
+            // Draw Player
+            const px = (playerBody.position.x) * scale + cx;
+            const py = (playerBody.position.z) * scale + cy;
+            ctx.fillStyle = "#ef4444"; // Red
+            ctx.beginPath(); ctx.arc(px, py, 6, 0, Math.PI*2); ctx.fill();
+            ctx.strokeStyle = "white"; ctx.lineWidth = 2; ctx.stroke();
+        }
+
+        function openMap() {
+            els.mapModal.style.display = 'flex';
+            drawFullMap();
+        }
+
+        // --- REPORT LOGIC ---
+        function openReport() {
+            els.reportModal.style.display = 'flex';
+            const history = playerProgress.answerHistory || [];
+            
+            if (history.length === 0) {
+                els.reportBody.innerHTML = '<tr><td colspan="3" class="text-center text-gray-500">Belum ada data kuis.</td></tr>';
+                return;
+            }
+
+            // Generate HTML (Latest First)
+            let html = '';
+            // Clone and reverse to show newest first without mutating original
+            [...history].reverse().forEach(item => {
+                const status = item.isCorrect 
+                    ? '<span class="badge-correct">BENAR</span>' 
+                    : '<span class="badge-wrong">SALAH</span>';
+                
+                // Truncate Question
+                let qText = item.question;
+                if(qText.length > 30) qText = qText.substring(0, 30) + '...';
+
+                html += `
+                    <tr>
+                        <td>
+                            <div class="font-semibold text-gray-800">${qText}</div>
+                            ${!item.isCorrect ? `<div class="text-[10px] text-gray-500 mt-1">Benar: <span class="text-green-600 font-bold">${item.correctAnswer}</span></div>` : ''}
+                        </td>
+                        <td class="text-gray-600">${item.selected}</td>
+                        <td class="text-center">${status}</td>
+                    </tr>
+                `;
+            });
+            els.reportBody.innerHTML = html;
+        }
+
+        // --- REMOTE PLAYER LOGIC ---
+        function createRemoteVisual(id, data) {
+             const group = new THREE.Group();
+             const bodyMat = new THREE.MeshStandardMaterial({color: charColors.white});
+             const skinMat = new THREE.MeshStandardMaterial({color: charColors.skin});
+             
+             const torso = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.6, 0.25), bodyMat);
+             torso.position.y = 0.3; group.add(torso);
+             
+             const head = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.35, 0.3), skinMat);
+             head.position.y = 0.8; group.add(head);
+             
+             // Simple limbs for remote player to look complete
+             const legL = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.45, 0.15), new THREE.MeshStandardMaterial({color: charColors.greyBlue}));
+             legL.position.set(-0.15, -0.3, 0); group.add(legL);
+             const legR = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.45, 0.15), new THREE.MeshStandardMaterial({color: charColors.greyBlue}));
+             legR.position.set(0.15, -0.3, 0); group.add(legR);
+
+             group.position.set(data.x, data.y, data.z);
+             scene.add(group);
+             
+             const nameTag = document.createElement('div');
+             nameTag.className = 'name-tag'; nameTag.textContent = data.playerName || 'Player';
+             document.body.appendChild(nameTag);
+             
+             remotePlayers[id] = { mesh: group, targetPos: new THREE.Vector3(data.x, data.y, data.z), targetRot: data.ry, nameTagEl: nameTag };
+             updateOnlineCount();
+        }
+
+        function updateRemotePlayers(dt) {
+            for(const id in remotePlayers) {
+                const rp = remotePlayers[id];
+                rp.mesh.position.lerp(rp.targetPos, 0.2); 
+                let rotDiff = rp.targetRot - rp.mesh.rotation.y;
+                while (rotDiff > Math.PI) rotDiff -= Math.PI * 2; while (rotDiff < -Math.PI) rotDiff += Math.PI * 2;
+                rp.mesh.rotation.y += rotDiff * dt * 5;
+                updateNameTagPosition(rp.mesh, rp.nameTagEl);
+            }
+        }
+
+        function removeRemotePlayer(id) {
+            if(remotePlayers[id]) {
+                scene.remove(remotePlayers[id].mesh);
+                if(remotePlayers[id].nameTagEl) remotePlayers[id].nameTagEl.remove();
+                delete remotePlayers[id];
+                updateOnlineCount();
+            }
+        }
+
+        function updateOnlineCount() {
+            els.onlineCount.textContent = (Object.keys(remotePlayers).length + 1) + " Online";
+        }
+
+        function syncMyPosition() {
+            if(!userId || gameState !== 'inGame') return;
+            const now = Date.now();
+            if(now - lastSyncTime < CONFIG.syncInterval) return;
+            lastSyncTime = now;
+            // UPDATED: Sync to Room specific collection
+            setDoc(doc(db, `artifacts/${appId}/public/data/rooms/${currentRoomId}/players/${userId}`), {
+                x: playerBody.position.x, y: playerVisual.position.y, z: playerBody.position.z, ry: playerVisual.rotation.y,
+                playerName: playerProgress.playerName, lastSeen: serverTimestamp()
+            }, {merge: true});
+        }
+
+        // --- UI & AUTH ---
+        function renderMainMenu() {
+            els.contentArea.innerHTML = `
+                <div class="flex flex-col items-center justify-end h-full w-full space-y-4 pb-4 text-center">
+                    <h1 class="text-sm font-extrabold text-white drop-shadow-lg mb-2">
+                        Jelajahi Alam Fisika, Kumpulkan Golden Cube, pecahkan soal-soal fisika, tingkatkan kemampuan dan levelmu.
+                    </h1>
+                    <div class="flex flex-col gap-3 w-full">
+                        <button id="btn-start-single" class="menu-button w-full py-4 px-8 text-xl rounded-full start-button bg-green-500" style="background-color:#10B981;">Main Sendiri (Offline)</button>
+                        <button id="btn-start-multi" class="menu-button w-full py-4 px-8 text-xl rounded-full bg-menu-pink">Main Bareng (Online)</button>
+                    </div>
+                    <div class="flex gap-2 w-full mt-2">
+                        <button id="btn-view-lb" class="menu-button flex-1 py-3 px-6 text-lg rounded-full bg-blue-500" style="background-color:#3B82F6;">Lihat Peringkat</button>
+                        <button id="btn-how-to" class="menu-button flex-1 py-3 px-6 text-lg rounded-full bg-purple-500" style="background-color:#8B5CF6;">Cara Bermain</button>
+                    </div>
+                </div>`;
+            document.getElementById('btn-start-single').onclick = () => showNameInput(false);
+            document.getElementById('btn-start-multi').onclick = () => showNameInput(true);
+            document.getElementById('btn-view-lb').onclick = () => showLeaderboard();
+            document.getElementById('btn-how-to').onclick = () => document.getElementById('howto-modal').style.display='flex';
+        }
+
+        function showNameInput(multi) {
+            isMultiplayer = multi;
+            els.contentArea.innerHTML = `
+                <div class="bg-white p-6 rounded-xl shadow-2xl max-w-sm w-full font-sans">
+                    <h3 class="text-xl font-bold text-gray-800 mb-4 text-center">NAMA KARAKTER (${multi ? 'Online' : 'Offline'})</h3>
+                    <input type="text" id="input-name" class="w-full p-3 mb-2 border-2 border-menu-pink rounded-lg font-bold text-gray-800" placeholder="Nama Anda" value="${playerProgress.playerName}">
+                    
+                    ${multi ? `<input type="text" id="input-room" class="w-full p-3 mb-4 border-2 border-blue-400 rounded-lg font-bold text-gray-800" placeholder="Nama Sekolah / Kelas (Room)">` : ''}
+                    
+                    <div class="flex justify-end space-x-3">
+                        <button onclick="location.reload()" class="py-2 px-4 bg-gray-300 rounded-lg font-bold">Batal</button>
+                        <button id="btn-confirm-start" class="py-2 px-4 bg-menu-pink text-white rounded-lg font-bold">Mulai</button>
+                    </div>
+                </div>`;
+            
+            document.getElementById('btn-confirm-start').onclick = async () => {
+                const name = document.getElementById('input-name').value.trim();
+                if(name) playerProgress.playerName = name;
+                
+                if (multi) {
+                    const roomVal = document.getElementById('input-room').value.trim();
+                    currentRoomId = roomVal ? roomVal.replace(/[^a-zA-Z0-9_-]/g, '_') : 'global';
+                    
+                    // Check Capacity
+                    const canJoin = await checkRoomCapacity(currentRoomId);
+                    if(!canJoin) {
+                        alert("Maaf, Room ini Penuh (Max 45 Orang). Silakan pilih nama room lain.");
+                        return;
+                    }
+                }
+                
+                startGame();
+            };
+        }
+        
+        async function checkRoomCapacity(roomId) {
+            if(!db) return true;
+            try {
+                // Check players active in last 2 mins
+                const twoMinsAgo = new Date(Date.now() - 2 * 60 * 1000); 
+                const q = query(collection(db, `artifacts/${appId}/public/data/rooms/${roomId}/players`), where("lastSeen", ">", twoMinsAgo));
+                const snapshot = await getDocs(q);
+                return snapshot.size < CONFIG.maxRoomPlayers;
+            } catch(e) {
+                console.log("Error checking capacity, letting in anyway", e);
+                return true;
+            }
+        }
+
+        function showLeaderboard() {
+            const modal = document.createElement('div');
+            modal.className = 'fixed inset-0 z-50 flex items-center justify-center p-4 bg-black bg-opacity-80 pointer-events-auto';
+            modal.innerHTML = `
+                <div class="bg-white p-6 rounded-xl shadow-2xl max-w-md w-full font-sans relative flex flex-col h-auto max-h-[80vh]">
+                    <h3 class="text-2xl font-extrabold text-menu-pink mb-4 text-center border-b-2 border-gray-200 pb-2">TOP GLOBAL</h3>
+                    <button id="closeLbModal" class="absolute top-4 right-4 text-gray-500 hover:text-gray-800 font-bold text-xl">✕</button>
+                    
+                    <div class="flex gap-2 mb-4">
+                        <input type="text" id="lb-room-input" placeholder="Nama Room (Cth: Kelas_10A)" class="flex-grow p-2 border border-gray-300 rounded">
+                        <button id="lb-fetch-btn" class="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600">Cari</button>
+                    </div>
+                    
+                    <div id="fullLeaderboardContent" class="flex flex-col gap-2 overflow-y-auto mb-4 min-h-[100px]"><div class="text-center text-gray-400 py-4">Masukkan nama room...</div></div>
+                    <button id="printLbBtn" class="bg-blue-500 text-white py-2 rounded-lg font-bold hover:bg-blue-600 transition">🖨️ Cetak / Print</button>
+                </div>`;
+            document.body.appendChild(modal);
+            
+            let unsubscribeLb = null;
+
+            const fetchLb = (roomName) => {
+                if(unsubscribeLb) unsubscribeLb();
+                const targetRoom = roomName ? roomName.replace(/[^a-zA-Z0-9_-]/g, '_') : 'global';
+                
+                // FIXED: Removed secondary orderBy to avoid "Index Required" error. Sorting ties in memory.
+                const qScore = query(collection(db, `artifacts/${appId}/public/data/rooms/${targetRoom}/scores`), orderBy('xp', 'desc'), limit(50));
+                
+                const container = document.getElementById('fullLeaderboardContent');
+                container.innerHTML = '<div class="text-center text-gray-400 py-4">Memuat data...</div>';
+
+                unsubscribeLb = onSnapshot(qScore, (snap) => {
+                    if(!container) return;
+                    let html = ''; let i = 0;
+                    if(snap.empty) {
+                        html = '<div class="text-center text-gray-400 py-4">Belum ada data di room ini.</div>';
+                    } else {
+                        // Convert to array for secondary sorting if needed
+                        let data = [];
+                        snap.forEach(d => data.push(d.data()));
+                        
+                        // Sort in memory: XP Desc, then Time Asc (earlier is better?) or Desc. Usually XP matters most.
+                        // Since we already queried by XP desc, data is mostly sorted. 
+                        // We will just iterate.
+                        
+                        data.forEach(p => {
+                            const cls = i===0?'text-yellow-500 font-bold':(i===1?'text-gray-500 font-bold':(i===2?'text-orange-500 font-bold':'text-gray-600'));
+                            html += `<div class="flex justify-between border-b border-gray-100 py-1 text-sm"><span class="${cls}">#${i+1} ${p.playerName}</span><span class="font-mono">${p.xp} XP</span></div>`; i++;
+                        });
+                    }
+                    container.innerHTML = html;
+                });
+            };
+            
+            // Auto fetch global initially? Or wait input. Let's wait input or default global.
+            fetchLb('global');
+
+            document.getElementById('lb-fetch-btn').onclick = () => {
+                const val = document.getElementById('lb-room-input').value;
+                fetchLb(val);
+            };
+            
+            document.getElementById('closeLbModal').onclick = () => { if(unsubscribeLb) unsubscribeLb(); modal.remove(); };
+            document.getElementById('printLbBtn').onclick = () => {
+                const printContent = document.getElementById('fullLeaderboardContent').innerHTML;
+                const roomName = document.getElementById('lb-room-input').value || 'Global';
+                const win = window.open('', '', 'height=500,width=400');
+                win.document.write('<html><head><title>Peringkat Fisika</title>');
+                win.document.write('<link href="https://cdn.tailwindcss.com" rel="stylesheet">'); 
+                win.document.write('</head><body class="p-4 font-sans">');
+                win.document.write(`<h1 class="text-2xl font-bold mb-4 text-center">Daftar Peringkat - ${roomName}</h1>`);
+                win.document.write(printContent);
+                win.document.write('</body></html>');
+                win.document.close();
+                win.print();
+            };
+        }
+
+        function onWindowResize() {
+            if(!camera || !renderer) return;
+            camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        function startGame() {
+            gameState = 'inGame';
+            els.mainMenu.style.display = 'none'; els.canvasContainer.style.display = 'block'; els.hud.style.display = 'flex';
+            // Show Player Stats HUD
+            els.playerStatsHud.style.display = 'flex';
+            els.jumpBtn.style.display = 'flex'; els.runBtn.style.display = 'flex'; els.joystickZone.style.display = 'block';
+            els.btnOpenMap.style.display = 'flex'; // Show Map Button
+            els.btnOpenReport.style.display = 'flex'; // Show Report Button
+            
+            // Multiplayer vs Singleplayer UI Config
+            if(isMultiplayer) {
+                els.chatToggle.style.display = 'flex';
+                els.onlinePanel.style.display = 'block'; // Show online count
+                showGameMessage("Masuk Room: " + currentRoomId);
+                if(userId) setupMultiplayerListeners();
+            } else {
+                els.chatToggle.style.display = 'none';
+                els.onlinePanel.style.display = 'none'; // Hide online count
+                showGameMessage("Mode Singleplayer");
+            }
+
+            init3D(); updateUI(); updateNameTag();
+        }
+
+        function showGameMessage(msg) {
+            els.msg.textContent = msg; els.msg.style.display = 'block'; setTimeout(() => els.msg.style.display = 'none', 2000);
+        }
+
+        function updateUI() {
+            if(gameState === 'inGame') { 
+                els.hudLevel.textContent = playerProgress.level;
+                els.hudXp.textContent = playerProgress.xp;
+            }
+        }
+
+        function updateNameTag() {
+            if(!playerVisual || gameState !== 'inGame') return;
+            
+            // Add Stars
+            let stars = '⭐'.repeat(playerProgress.level);
+            els.nameTag.textContent = `${playerProgress.playerName} ${stars}`; 
+            
+            els.nameTag.style.display = 'block';
+            const headPos = new THREE.Vector3(); characterRig.head.getWorldPosition(headPos); headPos.y += 1.0; headPos.project(camera);
+            const x = (headPos.x * 0.5 + 0.5) * window.innerWidth; const y = (-(headPos.y * 0.5) + 0.5) * window.innerHeight;
+            els.nameTag.style.transform = 'translate(-50%, -50%)'; els.nameTag.style.left = `${x}px`; els.nameTag.style.top = `${y}px`;
+        }
+        
+        function updateNameTagPosition(mesh, el) {
+            if(!el || gameState !== 'inGame') return;
+            const headPos = new THREE.Vector3(); headPos.setFromMatrixPosition(mesh.matrixWorld); headPos.y += 2.0; headPos.project(camera);
+            const x = (headPos.x * 0.5 + 0.5) * window.innerWidth; const y = (-(headPos.y * 0.5) + 0.5) * window.innerHeight;
+            el.style.display = 'block'; el.style.transform = 'translate(-50%, -50%)'; el.style.left = `${x}px`; el.style.top = `${y}px`;
+            if(headPos.z > 1) el.style.display = 'none';
+        }
+
+        // --- AUDIO NOTIFICATION ---
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function playNotificationSound() {
+            if(audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain); gain.connect(audioCtx.destination);
+            osc.type = 'sine'; osc.frequency.setValueAtTime(880, audioCtx.currentTime);
+            gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.1);
+            osc.start(); osc.stop(audioCtx.currentTime + 0.1);
+        }
+
+        async function sendChat(msg) {
+            if (!msg.trim() || !db || !userId) return;
+            
+            // OPTIMISTIC UI: Show bubble immediately for local player
+            showChatBubble(playerVisual, msg.trim());
+            els.chatInput.value = ''; // Clear input immediately
+
+            try {
+                // Send to Room specific collection
+                await addDoc(collection(db, `artifacts/${appId}/public/data/rooms/${currentRoomId}/chat`), {
+                    senderId: userId, senderName: playerProgress.playerName, message: msg.trim(), timestamp: serverTimestamp()
+                });
+            } catch(e) { console.error(e); }
+        }
+
+        function showChatBubble(parentMesh, msg) {
+            if(!parentMesh) return;
+            const canvas = document.createElement('canvas'); const ctx = canvas.getContext('2d');
+            ctx.font = "bold 24px Arial"; const w = ctx.measureText(msg).width + 30; canvas.width = w; canvas.height = 50;
+            ctx.fillStyle = "rgba(255,255,255,0.9)"; ctx.roundRect(0,0,w,50,10); ctx.fill();
+            ctx.fillStyle = "black"; ctx.font = "bold 24px Arial"; ctx.fillText(msg, 15, 33);
+            const tex = new THREE.CanvasTexture(canvas); const sprite = new THREE.Sprite(new THREE.SpriteMaterial({map: tex}));
+            sprite.scale.set(w*0.015, 0.75, 1); sprite.position.set(0, 2.5, 0); parentMesh.add(sprite);
+            chatBubbleSprites.push({ sprite: sprite, parent: parentMesh, timer: 4 });
+        }
+
+        async function initAuth() {
+            if (Object.keys(firebaseConfig).length === 0) { els.status.textContent = "Mode Offline"; return; }
+            try {
+                const app = initializeApp(firebaseConfig); auth = getAuth(app); db = getFirestore(app);
+                
+                // Auth flow
+                if(initialAuthToken) {
+                    await signInWithCustomToken(auth, initialAuthToken);
+                } else {
+                    await signInAnonymously(auth);
+                }
+                
+                onAuthStateChanged(auth, (user) => { 
+                    if(user) { 
+                        userId = user.uid; 
+                        els.status.textContent = "Online"; 
+                        setupDBListeners();
+                        // If already in game, start multiplayer sync
+                        if (gameState === 'inGame' && isMultiplayer) setupMultiplayerListeners();
+                    } 
+                });
+            } catch(e) { 
+                console.error("Auth Error:", e);
+                els.status.textContent = "Offline (Error)"; 
+            }
+        }
+
+        function setupDBListeners() {
+            if (!db || !userId) return;
+            onSnapshot(doc(db, `artifacts/${appId}/users/${userId}/game_progress/player_data`), (snap) => { if(snap.exists()) playerProgress = { ...playerProgress, ...snap.data() }; else saveProgress(); });
+        }
+
+        function setupMultiplayerListeners() {
+            if (!db || !userId) return;
+
+            // Updated Path: Rooms specific Chat
+            const qChat = query(collection(db, `artifacts/${appId}/public/data/rooms/${currentRoomId}/chat`), orderBy('timestamp', 'desc'), limit(20));
+            
+            onSnapshot(qChat, (snap) => {
+                els.chatHistory.innerHTML = ''; 
+                const msgs = []; 
+                
+                // Process messages
+                snap.forEach(d => msgs.push(d.data()));
+                
+                // Check new messages for notification
+                if (msgs.length > 0) {
+                    const lastMsg = msgs[0]; // Last message (sorted desc)
+                    const msgTime = lastMsg.timestamp ? lastMsg.timestamp.seconds * 1000 : Date.now();
+                    // If message is new (< 2s ago) and not from self, and chat is closed
+                    if (Date.now() - msgTime < 2000 && lastMsg.senderId !== userId && els.chatContainer.style.display !== 'flex') {
+                        els.chatDot.style.display = 'block';
+                        playNotificationSound();
+                    }
+                }
+
+                // Render history and remote bubbles
+                msgs.reverse().forEach(m => {
+                    const d = document.createElement('div'); d.className = `chat-msg ${m.senderId===userId?'self':''}`;
+                    d.innerHTML = `<span class="sender" style="color:${m.senderId===userId?'#EC4899':'#80CCFF'}">${m.senderName}:</span> ${m.message}`;
+                    els.chatHistory.appendChild(d);
+                    
+                    // Show bubble for REMOTE players only (Local is handled optimistically)
+                    if (m.timestamp && m.senderId !== userId && remotePlayers[m.senderId]) {
+                         const msgTime = m.timestamp.seconds ? m.timestamp.seconds * 1000 : Date.now();
+                         if (Date.now() - msgTime < 3000) { const dist = playerBody.position.distanceTo(remotePlayers[m.senderId].mesh.position); if (dist < 20) { showChatBubble(remotePlayers[m.senderId].mesh, m.message); } }
+                    }
+                }); els.chatHistory.scrollTop = els.chatHistory.scrollHeight;
+            });
+
+            // Updated Path: Rooms specific Players
+            const qPlayers = collection(db, `artifacts/${appId}/public/data/rooms/${currentRoomId}/players`);
+            onSnapshot(qPlayers, (snap) => {
+                snap.docChanges().forEach(change => {
+                    const id = change.doc.id; if(id === userId) return;
+                    if(change.type === 'removed') { removeRemotePlayer(id); } 
+                    else { 
+                        if(!remotePlayers[id]) createRemoteVisual(id, change.doc.data()); 
+                        else {
+                            const d = change.doc.data(); remotePlayers[id].targetPos.set(d.x, d.y, d.z); remotePlayers[id].targetRot = d.ry;
+                        }
+                    }
+                });
+            });
+            
+            // Listener for Top 3 Leaderboard HUD
+            const qScore = query(collection(db, `artifacts/${appId}/public/data/rooms/${currentRoomId}/scores`), orderBy('xp', 'desc'), limit(3));
+            onSnapshot(qScore, (snap) => {
+                let html = ''; let i = 0;
+                snap.forEach(d => {
+                    const p = d.data(); 
+                    const cls = i===0?'text-yellow-400 font-bold':(i===1?'text-gray-300 font-bold':'text-orange-400 font-bold');
+                    const name = p.playerName.length > 8 ? p.playerName.substring(0, 8) + '..' : p.playerName;
+                    html += `<div class="flex justify-between w-full text-[10px] border-b border-white/10 py-1">
+                                <span class="${cls}">#${i+1} ${name}</span>
+                                <span class="text-white ml-2">${p.xp} XP</span>
+                             </div>`;
+                    i++;
+                });
+                els.lbList.innerHTML = html || '<div class="text-[9px] text-gray-400">Menunggu data...</div>';
+            });
+        }
+
+        function saveProgress() {
+            if(!db || !userId) return;
+            // SAVE LOCAL PROGRESS
+            setDoc(doc(db, `artifacts/${appId}/users/${userId}/game_progress/player_data`), {...playerProgress, last_updated: Date.now()}, {merge:true});
+            
+            // SAVE SCORE TO ROOM SPECIFIC LEADERBOARD
+            setDoc(doc(db, `artifacts/${appId}/public/data/rooms/${currentRoomId}/scores/${userId}`), {
+                playerName: playerProgress.playerName, 
+                xp: playerProgress.xp, 
+                last_updated: serverTimestamp() // Add timestamp for tie-breaking
+            }, {merge:true});
+        }
+
+        function setupControls() {
+            window.addEventListener('keydown', e => {
+                if (!e.key) return; 
+                if(e.key.toLowerCase() === 'w') inputVector.y = 1; if(e.key.toLowerCase() === 's') inputVector.y = -1;
+                if(e.key.toLowerCase() === 'a') inputVector.x = -1; if(e.key.toLowerCase() === 'd') inputVector.x = 1; 
+                if(e.code === 'Space') isJumping = true; if(e.shiftKey) isRunning = true;
+                if(e.key === 'Enter' && gameState === 'inGame') { if(document.activeElement === els.chatInput) els.btnSendChat.click(); else { els.chatInput.focus(); els.chatContainer.style.display='flex'; } }
+            });
+            window.addEventListener('keyup', e => {
+                if (!e.key) return; 
+                if(['w','s'].includes(e.key.toLowerCase())) inputVector.y = 0; if(['a','d'].includes(e.key.toLowerCase())) inputVector.x = 0;
+                if(e.code === 'Space') isJumping = false; if(!e.shiftKey) isRunning = false;
+            });
+
+            const bindBtn = (el, downAction, upAction) => {
+                el.addEventListener('mousedown', (e) => { e.preventDefault(); downAction(); el.classList.add('active'); });
+                el.addEventListener('mouseup', (e) => { e.preventDefault(); upAction(); el.classList.remove('active'); });
+                el.addEventListener('touchstart', (e) => { e.preventDefault(); downAction(); el.classList.add('active'); });
+                el.addEventListener('touchend', (e) => { e.preventDefault(); upAction(); el.classList.remove('active'); });
+            };
+            bindBtn(els.jumpBtn, () => isJumping = true, () => isJumping = false); bindBtn(els.runBtn, () => isRunning = true, () => isRunning = false);
+            // Map Button Event
+            bindBtn(els.btnOpenMap, () => openMap(), () => {});
+            // Report Button Event
+            bindBtn(els.btnOpenReport, () => openReport(), () => {});
+
+            let joyStart = null;
+            els.joystickZone.addEventListener('touchstart', e => { e.preventDefault(); joyStart = {x: e.touches[0].clientX, y: e.touches[0].clientY}; });
+            els.joystickZone.addEventListener('touchmove', e => {
+                e.preventDefault(); if(!joyStart) return;
+                const dx = e.touches[0].clientX - joyStart.x; const dy = e.touches[0].clientY - joyStart.y;
+                const dist = Math.min(Math.sqrt(dx*dx+dy*dy), 40); const angle = Math.atan2(dy, dx);
+                els.joystickKnob.style.transform = `translate(calc(-50% + ${Math.cos(angle)*dist}px), calc(-50% + ${Math.sin(angle)*dist}px))`;
+                inputVector.x = Math.cos(angle) * (dist/40); inputVector.y = -Math.sin(angle) * (dist/40);
+            });
+            els.joystickZone.addEventListener('touchend', () => { joyStart=null; els.joystickKnob.style.transform='translate(-50%,-50%)'; inputVector={x:0,y:0}; });
+
+            els.chatToggle.onclick = () => {
+                const isHidden = els.chatContainer.style.display !== 'flex';
+                els.chatContainer.style.display = isHidden ? 'flex' : 'none';
+                if(isHidden) els.chatDot.style.display = 'none'; // Hide notification when opening
+            };
+            els.btnSendChat.onclick = () => sendChat(els.chatInput.value);
+        }
+
+        function animate() {
+            requestAnimationFrame(animate); 
+            if (gameState !== 'inGame') return;
+            
+            const dt = Math.min(clock.getDelta(), 0.1); // Clamp delta time prevent spiral
+            
+            world.step(1/60, dt, 3);
+            if(playerBody) {
+                updatePhysics(dt);
+                if (playerVisual && controls) {
+                    const targetPos = playerVisual.position.clone().add(new THREE.Vector3(0, 1.5, 0));
+                    controls.target.copy(targetPos); controls.update(); 
+                }
+                updateNameTag();
+                syncMyPosition(); // Send real-time updates
+                updateRemotePlayers(dt);
+                updateMovingObjects(dt);
+                updateParticles(dt); // Update particles
+
+                for(let i = chatBubbleSprites.length-1; i>=0; i--) {
+                    chatBubbleSprites[i].timer -= dt;
+                    if(chatBubbleSprites[i].timer <= 0) { chatBubbleSprites[i].parent.remove(chatBubbleSprites[i].sprite); chatBubbleSprites.splice(i, 1); }
+                }
+                
+                checkCollection();
+                if (waterMesh) waterMesh.position.y = 0.2 + Math.sin(clock.elapsedTime) * 0.05;
+            }
+            renderer.render(scene, camera);
+        }
+
+        init();
+    </script>
+</body>
+</html>
